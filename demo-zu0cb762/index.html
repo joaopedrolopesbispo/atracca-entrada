@@ -3549,8 +3549,21 @@ var DEMO = (function () {
   var USERS = [{ e: 'joao.bispo@atracca.demo', n: 'João Bispo', r: 'Mestre' }, { e: 'ana.souza@atracca.demo', n: 'Ana Souza', r: 'Operacional' }, { e: 'marina.alves@atracca.demo', n: 'Marina Alves', r: 'Documental + Comex' },
     { e: 'carlos.lima@atracca.demo', n: 'Carlos Lima', r: 'Financeiro' }, { e: 'rafael.costa@atracca.demo', n: 'Rafael Costa', r: 'Gerente' }, { e: 'visitante@atracca.demo', n: 'Visitante', r: 'Somente leitura' }];
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
-  var state = null; try { state = JSON.parse(ls(KEY) || 'null'); } catch (e) { state = null; }
-  if (!state) state = JSON.parse(document.getElementById('demo-seed').textContent);
+  // datas da demonstração acompanham o dia de hoje (a base foi montada em 04/12/2026)
+  var ANCHOR0 = '2026-12-04', AKEY = 'atracca-demo-anchor';
+  function dKey(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function dUTC(iso) { var p = String(iso).split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); }
+  var TODAY = dKey(new Date()), raw = ls(KEY), anchor = raw ? (ls(AKEY) || ANCHOR0) : ANCHOR0;
+  var SHIFT = Math.round((dUTC(TODAY) - dUTC(anchor)) / 864e5) || 0;
+  function p2(n) { return ('0' + n).slice(-2); }
+  function SH(t) {
+    if (!SHIFT || t == null) return t;
+    return String(t).replace(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g, function (m, d, mo, y) { var x = new Date(Date.UTC(+y, +mo - 1, +d) + SHIFT * 864e5); return p2(x.getUTCDate()) + '/' + p2(x.getUTCMonth() + 1) + '/' + x.getUTCFullYear(); })
+      .replace(/\b(\d{4})-(\d{2})-(\d{2})/g, function (m, y, mo, d) { var x = new Date(Date.UTC(+y, +mo - 1, +d) + SHIFT * 864e5); return x.getUTCFullYear() + '-' + p2(x.getUTCMonth() + 1) + '-' + p2(x.getUTCDate()); });
+  }
+  var state = null; try { state = JSON.parse(SH(raw || 'null')); } catch (e) { state = null; }
+  if (!state) { SHIFT = Math.round((dUTC(TODAY) - dUTC(ANCHOR0)) / 864e5) || 0; state = JSON.parse(SH(document.getElementById('demo-seed').textContent)); }
+  try { ls(KEY, JSON.stringify(state)); ls(AKEY, TODAY); } catch (e) { }
   var user = ls(UKEY) || USERS[0].e;
   function sig(email) {
     var u = USERS.filter(function (x) { return x.e === email; })[0] || USERS[0];
@@ -3598,8 +3611,8 @@ var DEMO = (function () {
         E.push({ callId: cid, type: 'rec', src: 'svc:' + name, cat: 'Serviço ao cliente', party: client, desc: name, cur: 'USD', amount: rec, due: due, st: st === 'done' ? 'ok' : st });
         E.push({ callId: cid, type: 'pay', src: 'svcp:' + name, cat: 'Serviço de fornecedor', party: party, desc: name, cur: 'BRL', amount: pay, due: due, st: st, doneAmt: st === 'done' ? pay : undefined, doneAt: st === 'done' ? due : undefined });
       }
-      if (I.wren) { svc(I.wren, 'Crew change (2 off / 2 on)', 'Halvorsen Bulk AS', 1850, 6200, 'Bahia Tur Viagens', 'done', '30/11/2026'); svc(I.wren, 'Fresh water supply (150 mt)', 'Halvorsen Bulk AS', 2400, 9800, 'Barcaça Água Bahia', 'ok', '12/12/2026'); }
-      if (I.aurora) svc(I.aurora, 'Spare parts delivery', 'Norvik Bulk Carriers', 650, 2100, 'Transportes Litoral', 'prev', '17/12/2026');
+      if (I.wren) { svc(I.wren, 'Crew change (2 off / 2 on)', 'Halvorsen Bulk AS', 1850, 6200, 'Bahia Tur Viagens', 'done', SH('30/11/2026')); svc(I.wren, 'Fresh water supply (150 mt)', 'Halvorsen Bulk AS', 2400, 9800, 'Barcaça Água Bahia', 'ok', SH('12/12/2026')); }
+      if (I.aurora) svc(I.aurora, 'Spare parts delivery', 'Norvik Bulk Carriers', 650, 2100, 'Transportes Litoral', 'prev', SH('17/12/2026'));
       SV.apiLedgerPut(E);
     } catch (e) { console.error(e); }
     FIN.call = null; FIN.L = []; S.calls = [];
@@ -12584,5 +12597,105 @@ function progNap(pane) {
   });
 }
 </script>
+<style id="atc-tour-css">
+#atcTour{position:fixed;inset:0;z-index:100000;pointer-events:none}
+#atcTour .spot{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(8,18,34,.62);transition:all .28s ease;pointer-events:none;outline:3px solid #3FC6B6;outline-offset:2px}
+#atcTour .spot.none{left:50%;top:40%;width:0;height:0;outline:none}
+#atcTour .tcard{position:fixed;width:380px;max-width:calc(100vw - 32px);background:#fff;color:#0F1B2D;border-radius:16px;box-shadow:0 18px 48px -12px rgba(11,36,68,.45);padding:20px 22px 16px;pointer-events:auto;font-family:'DM Sans',system-ui,Arial,sans-serif;transition:top .28s ease,left .28s ease}
+#atcTour .tk{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#157A70;margin-bottom:6px}
+#atcTour h4{margin:0 0 8px;font-size:19px;line-height:1.25;font-weight:800;color:#0B2444}
+#atcTour p{margin:0;font-size:14.5px;line-height:1.5;color:#4F5D70}
+#atcTour .tbar{display:flex;align-items:center;gap:8px;margin-top:16px}
+#atcTour .tdots{flex:1;font-size:12px;color:#4F5D70}
+#atcTour button{font:inherit;font-size:14px;font-weight:700;border-radius:10px;padding:8px 14px;cursor:pointer;border:1.5px solid #E3E8EF;background:#fff;color:#0B2444}
+#atcTour button.go{background:#1F5FD1;border-color:#1F5FD1;color:#fff}
+#atcTour button.x{border:none;background:none;color:#4F5D70;padding:8px 6px;font-weight:500}
+#atcTourBtn{position:fixed;right:18px;bottom:18px;z-index:99990;display:none;align-items:center;gap:8px;background:#0B2444;color:#fff;border:none;border-radius:999px;padding:11px 18px 11px 14px;font:700 14px 'DM Sans',system-ui,Arial,sans-serif;box-shadow:0 10px 28px -8px rgba(11,36,68,.55);cursor:pointer}
+#atcTourBtn i{width:10px;height:10px;border-radius:50%;background:#3FC6B6;box-shadow:0 0 0 4px rgba(63,198,182,.25)}
+@media (max-width:640px){#atcTour .tcard{left:16px!important;right:16px;width:auto;top:auto!important;bottom:16px}}
+</style>
+<script>
+(function () {
+  var W = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var $q = function (s) { try { return document.querySelector(s); } catch (e) { return null; } };
+  function side(id) { var b = $q('#sideNav .side-it[data-id="' + id + '"]'); if (b) b.click(); return W(900); }
+  function edTab(txt) { var t = [].slice.call(document.querySelectorAll('#v-editor .edtab')).filter(function (b) { return b.textContent.trim().indexOf(txt) === 0; })[0]; if (t) t.click(); return W(700); }
+  function mode(txt) { var t = [].slice.call(document.querySelectorAll('#v-editor button')).filter(function (b) { return b.textContent.trim() === txt; })[0]; if (t) t.click(); return W(900); }
+  function call(id) { if (typeof openCall === 'function') { S.edMode = null; openCall(id); } return W(1300); }
+  function vis(s) { var e = $q(s); return e && e.offsetParent !== null ? e : null; }
+
+  var STEPS = [
+    { go: function () { return side('home'); }, sel: null, k: 'Bem-vindo', t: 'A escala inteira num só lugar', p: 'Este tour passa por cada parte do ATRACCA em 2 minutos. Os dados são fictícios e você pode clicar em tudo: nada é enviado de verdade.' },
+    { go: function () { return side('home'); }, sel: '#v-home .stat-row', k: 'Meus afazeres', t: 'A fila do dia de cada pessoa', p: 'Atrasadas, para hoje, próximos 3 dias e escalas ativas. Um clique no card leva direto às pendências.' },
+    { sel: '#v-home .tk-card', k: 'Meus afazeres', t: 'Pendências de todos os setores', p: 'PDA, operacional, documental, Comex e financeiro numa lista só. A seta recolhe cada grupo, e a tarefa abre a escala no ponto certo.' },
+    { sel: '#v-home .home-side', k: 'Meus afazeres', t: 'Próximas 48 horas e alertas', p: 'Chegadas, atracações e saídas previstas, e os avisos que pedem ação agora.' },
+    { go: function () { return side('calls'); }, sel: '#v-calls .cl-card', k: 'Operacional', t: 'Todas as escalas', p: 'Situação do navio, ETA, ETB e ETS, cliente e o relatório do dia de cada escala, num quadro só.' },
+    { go: function () { return call('VSL-0002'); }, sel: '#v-editor .up-chip^', k: 'Escala', t: 'Datas ligadas em todos os setores', p: 'O operacional atualiza ETA, ETB e ETS uma vez. Documental e financeiro recebem na hora e os prazos se recalculam sozinhos.' },
+    { sel: '#v-editor .btn.primary', k: 'Relatórios', t: 'Relatório ao cliente em um clique', p: 'Agent’s Update, Berthing Prospects, Sailing Report e outros, montados com os dados da escala. Envie direto ou ajuste antes.' },
+    { go: function () { return edTab('Time log'); }, sel: '#v-editor .edtab.on', k: 'Time log e SOF', t: 'Fatos em ordem, SOF sem erro', p: 'Cada fato do navio entra no time log. O SOF sai dele, sem digitar de novo, com chuvas, feriados e segregação para laytime.' },
+    { go: function () { return edTab('Relatórios e e-mails'); }, sel: '#v-editor .edtab.on', k: 'Relatórios e e-mails', t: 'Quem recebe o quê', p: 'Destinatários por escala, histórico do que já foi enviado e prévia ao vivo do e-mail antes de mandar.' },
+    { go: function () { return mode('Documentação'); }, sel: '#v-editor .pill-tabs, #v-editor .edtabs, #v-editor', k: 'Documental · Comex', t: 'A mesma escala, visão do documental', p: 'Prazos do Porto Sem Papel, Mercante e Siscomex calculados pelas datas do navio, com o que falta e o que vence.' },
+    { go: function () { return side('docs'); }, sel: '#v-docs .stat-row', k: 'Documental · Comex', t: 'Nenhum prazo de sistema esquecido', p: 'Todas as escalas com o que está atrasado, o que vence hoje e o que vem pela frente no PSP e no Mercante.' },
+    { go: function () { return side('lu'); }, sel: '#v-lineup .lu-body', k: 'Line-up', t: 'Line-up do porto', p: 'Navios por terminal, esperados, atracados e saídos, com estatísticas e exportação.' },
+    { go: function () { return side('pi'); }, sel: '#v-lineup .lu-body', k: 'Port info', t: 'Restrições por terminal', p: 'Calado, LOA, boca e DWT de cada berço. O sistema avisa quando o navio passa do limite.' },
+    { go: function () { return side('prog'); }, sel: '#v-prog .pg-pane', k: 'Programação APS', t: 'Programação e praticagem', p: 'Formulário de atracação da APS e a praticagem do dia, ligados às escalas.' },
+    { go: function () { return side('geral'); }, sel: '#v-fin .kpis', k: 'Financeiro', t: 'Controle financeiro escala por escala', p: 'A receber, a pagar e saldo de cada escala. Os valores só aparecem para quem tem acesso ao financeiro.' },
+    { go: function () { return side('fcalls'); }, sel: '#v-fin .fin-tabs, #v-fin > div:last-child', k: 'Financeiro', t: 'PDA, fundos e FDA', p: 'A PDA sai das tarifas do porto com os dados do navio. Depois vêm os fundos, os custos reais e a FDA, sem planilha paralela.' },
+    { go: function () { return side('enq'); }, sel: '#v-fin .hero', k: 'Financeiro', t: 'PDAs avulsas', p: 'Cotações para clientes antes de a escala existir. Aprovada, vira escala com um clique.' },
+    { go: function () { return side('prev'); }, sel: '#v-fin .kpis', k: 'Financeiro', t: 'Previsão de caixa', p: 'O que entra e o que sai nos próximos dias, ligado a cada escala.' },
+    { go: function () { return side('bal'); }, sel: '#v-bal', k: 'Auditoria', t: 'Quem fez, o quê e quando', p: 'Cada ação fica registrada com usuário e horário.' },
+    { go: function () { return side('home'); }, sel: '.demo-who', k: 'Perfis', t: 'Veja como cada perfil enxerga', p: 'Troque aqui entre Mestre, Operacional, Documental, Financeiro e Gerente. Cada um vê só o que é do seu trabalho.' },
+    { sel: null, k: 'Pronto', t: 'Agora é com você', p: 'Explore à vontade. Para rever o tour, use o botão “Tour guiado” no canto da tela. Quer ver com uma escala real da sua agência? Fale com a gente no WhatsApp (13) 97425-1303.' }
+  ];
+
+  var root, spot, card, idx = 0, busy = false;
+  function build() {
+    root = document.createElement('div'); root.id = 'atcTour';
+    root.innerHTML = '<div class="spot none"></div><div class="tcard"><div class="tk"></div><h4></h4><p></p><div class="tbar"><span class="tdots"></span><button class="x" data-a="x">Sair</button><button data-a="b">Voltar</button><button class="go" data-a="n">Próximo</button></div></div>';
+    document.body.appendChild(root); spot = root.querySelector('.spot'); card = root.querySelector('.tcard');
+    root.addEventListener('click', function (e) { var a = e.target.getAttribute && e.target.getAttribute('data-a'); if (a === 'x') stop(); if (a === 'n') step(idx + 1); if (a === 'b') step(idx - 1); });
+    document.addEventListener('keydown', function (e) { if (!root || root.style.display === 'none') return; if (e.key === 'Escape') stop(); if (e.key === 'ArrowRight') step(idx + 1); if (e.key === 'ArrowLeft') step(idx - 1); });
+    window.addEventListener('resize', function () { if (root && root.style.display !== 'none') place(STEPS[idx]); });
+  }
+  function place(s) {
+    var el = s.sel ? s.sel.split(',').map(function (x) { var t = x.trim(), up = /\^$/.test(t), e = vis(t.replace(/\^$/, '')); return e && up ? e.parentElement : e; }).filter(Boolean)[0] : null;
+    var vw = window.innerWidth, vh = window.innerHeight, cw = Math.min(380, vw - 32), ch = card.offsetHeight || 220;
+    if (!el) { spot.className = 'spot none'; spot.style.cssText = ''; card.style.left = Math.round((vw - cw) / 2) + 'px'; card.style.top = Math.round(vh * 0.28) + 'px'; return; }
+    var r = el.getBoundingClientRect();
+    if (r.top < 70 || r.bottom > vh - 20) { el.scrollIntoView({ block: 'center' }); r = el.getBoundingClientRect(); }
+    var pad = 8, top = Math.max(r.top - pad, 4), h = Math.min(r.height + pad * 2, vh - top - 4);
+    spot.className = 'spot'; spot.style.left = (r.left - pad) + 'px'; spot.style.top = top + 'px'; spot.style.width = (r.width + pad * 2) + 'px'; spot.style.height = h + 'px';
+    var x, y;
+    if (top + h + 14 + ch < vh) { y = top + h + 14; x = r.left; }
+    else if (top - 14 - ch > 0) { y = top - 14 - ch; x = r.left; }
+    else { y = Math.max(16, Math.min(vh - ch - 16, r.top)); x = r.right + 18 + cw < vw ? r.right + 18 : r.left - 18 - cw; }
+    card.style.left = Math.round(Math.max(16, Math.min(vw - cw - 16, x))) + 'px'; card.style.top = Math.round(Math.max(16, y)) + 'px';
+  }
+  function step(i) {
+    if (busy || i < 0 || i >= STEPS.length) { if (i >= STEPS.length) stop(); return; }
+    busy = true; idx = i; var s = STEPS[i];
+    Promise.resolve(s.go ? s.go() : null).catch(function () { }).then(function () {
+      card.querySelector('.tk').textContent = s.k; card.querySelector('h4').textContent = s.t; card.querySelector('p').textContent = s.p;
+      card.querySelector('.tdots').textContent = (i + 1) + ' de ' + STEPS.length;
+      card.querySelector('[data-a=b]').style.visibility = i ? 'visible' : 'hidden';
+      card.querySelector('[data-a=n]').textContent = i === STEPS.length - 1 ? 'Concluir' : (i ? 'Próximo' : 'Começar');
+      place(s); setTimeout(function () { place(s); busy = false; }, 320);
+    });
+  }
+  function start() { if (!root) build(); root.style.display = ''; btn.style.display = 'none'; step(0); }
+  function stop() { if (root) root.style.display = 'none'; btn.style.display = 'flex'; try { localStorage.setItem('atracca-tour-visto', '1'); } catch (e) { } }
+  var btn = document.createElement('button'); btn.id = 'atcTourBtn'; btn.innerHTML = '<i></i>Tour guiado'; btn.addEventListener('click', start);
+  document.body.appendChild(btn);
+  window.ATCTOUR = { start: start, stop: stop, step: function (i) { step(i); } };
+  function loggedIn() { var lg = document.getElementById('login'); if (!vis('#sideNav')) return false; if (!lg) return true; var cs = getComputedStyle(lg); return lg.classList.contains('off') || cs.visibility === 'hidden' || cs.display === 'none'; }
+  var tries = 0, iv = setInterval(function () {
+    if (!loggedIn()) { if (++tries > 600) clearInterval(iv); return; }
+    clearInterval(iv); btn.style.display = 'flex';
+    var seen = null; try { seen = localStorage.getItem('atracca-tour-visto'); } catch (e) { }
+    if (!seen) setTimeout(start, 1200);
+  }, 500);
+})();
+</script>
+
 </body>
 </html>
