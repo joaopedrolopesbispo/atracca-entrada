@@ -12599,102 +12599,227 @@ function progNap(pane) {
 }
 </script>
 <style id="atc-tour-css">
-#atcTour{position:fixed;inset:0;z-index:100000;pointer-events:none}
-#atcTour .spot{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(8,18,34,.62);transition:all .28s ease;pointer-events:none;outline:3px solid #3FC6B6;outline-offset:2px}
-#atcTour .spot.none{left:50%;top:40%;width:0;height:0;outline:none}
-#atcTour .tcard{position:fixed;width:380px;max-width:calc(100vw - 32px);background:#fff;color:#0F1B2D;border-radius:16px;box-shadow:0 18px 48px -12px rgba(11,36,68,.45);padding:20px 22px 16px;pointer-events:auto;font-family:'DM Sans',system-ui,Arial,sans-serif;transition:top .28s ease,left .28s ease}
-#atcTour .tk{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#157A70;margin-bottom:6px}
-#atcTour h4{margin:0 0 8px;font-size:19px;line-height:1.25;font-weight:800;color:#0B2444}
-#atcTour p{margin:0;font-size:14.5px;line-height:1.5;color:#4F5D70}
-#atcTour .tbar{display:flex;align-items:center;gap:8px;margin-top:16px}
-#atcTour .tdots{flex:1;font-size:12px;color:#4F5D70}
-#atcTour button{font:inherit;font-size:14px;font-weight:700;border-radius:10px;padding:8px 14px;cursor:pointer;border:1.5px solid #E3E8EF;background:#fff;color:#0B2444}
-#atcTour button.go{background:#1F5FD1;border-color:#1F5FD1;color:#fff}
-#atcTour button.x{border:none;background:none;color:#4F5D70;padding:8px 6px;font-weight:500}
-#atcTourBtn{position:fixed;right:18px;bottom:18px;z-index:99990;display:none;align-items:center;gap:8px;background:#0B2444;color:#fff;border:none;border-radius:999px;padding:11px 18px 11px 14px;font:700 14px 'DM Sans',system-ui,Arial,sans-serif;box-shadow:0 10px 28px -8px rgba(11,36,68,.55);cursor:pointer}
+#atcTour{position:fixed;inset:0;z-index:100000;pointer-events:auto;opacity:0;transition:opacity .25s ease}
+#atcTour.on{opacity:1}
+#atcTour .dim{position:fixed;inset:0;background:rgba(8,18,34,.6);opacity:0;transition:opacity .35s ease;pointer-events:none}
+#atcTour.center .dim{opacity:1}
+#atcTour .pn{position:fixed;left:0;top:0;width:0;height:0;background:rgba(8,18,34,.6);transition:left .45s cubic-bezier(.2,.8,.2,1),top .45s cubic-bezier(.2,.8,.2,1),width .45s cubic-bezier(.2,.8,.2,1),height .45s cubic-bezier(.2,.8,.2,1),opacity .3s;pointer-events:none}
+#atcTour.center .pn{opacity:0}
+#atcTour .spot{position:fixed;left:50%;top:45%;width:0;height:0;border-radius:14px;transition:left .45s cubic-bezier(.2,.8,.2,1),top .45s cubic-bezier(.2,.8,.2,1),width .45s cubic-bezier(.2,.8,.2,1),height .45s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+#atcTour .spot.ring::after{content:"";position:absolute;inset:-3px;border-radius:16px;border:2.5px solid #3FC6B6;animation:atcPulse 1.8s ease-out infinite}
+@keyframes atcPulse{0%{box-shadow:0 0 0 0 rgba(63,198,182,.55)}70%{box-shadow:0 0 0 12px rgba(63,198,182,0)}100%{box-shadow:0 0 0 0 rgba(63,198,182,0)}}
+#atcTour .tcard{position:fixed;width:400px;max-width:calc(100vw - 32px);background:#fff;color:#0F1B2D;border-radius:18px;box-shadow:0 24px 60px -16px rgba(11,36,68,.55),0 2px 6px rgba(11,36,68,.08);padding:20px 22px 16px;font-family:'DM Sans',system-ui,Arial,sans-serif;opacity:0;transform:translateY(8px) scale(.98);transition:opacity .22s ease,transform .22s ease,left .45s cubic-bezier(.2,.8,.2,1),top .45s cubic-bezier(.2,.8,.2,1)}
+#atcTour .tcard.show{opacity:1;transform:none}
+#atcTour .tcard.atc-hero{width:460px;padding:28px 28px 20px;text-align:left}
+#atcTour .tarrow{position:absolute;width:14px;height:14px;background:#fff;transform:rotate(45deg);display:none}
+#atcTour .thead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#atcTour .tk{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#157A70}
+#atcTour .tn{margin-left:auto;font-size:12px;font-weight:600;color:#7A8799}
+#atcTour h4{margin:0 0 8px;font-size:20px;line-height:1.25;font-weight:800;color:#0B2444;letter-spacing:-.01em}
+#atcTour .atc-hero h4{font-size:26px}
+#atcTour p{margin:0;font-size:14.5px;line-height:1.55;color:#4F5D70}
+#atcTour .tbarw{height:4px;border-radius:4px;background:#EDF1F6;margin:16px 0 14px;overflow:hidden}
+#atcTour .tbarw i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1F5FD1,#3FC6B6);border-radius:4px;transition:width .45s cubic-bezier(.2,.8,.2,1)}
+#atcTour .tbar{display:flex;align-items:center;gap:8px}
+#atcTour .tsp{flex:1}
+#atcTour button,#atcTour a.tb{font:inherit;font-size:14px;font-weight:700;border-radius:10px;padding:9px 15px;cursor:pointer;border:1.5px solid #E3E8EF;background:#fff;color:#0B2444;text-decoration:none;line-height:1.2;transition:background .15s,border-color .15s,transform .1s}
+#atcTour button:hover{border-color:#C9D3DF}
+#atcTour button:active,#atcTour a.tb:active{transform:scale(.97)}
+#atcTour .go{background:#1F5FD1;border-color:#1F5FD1;color:#fff}
+#atcTour .go:hover{background:#1A52B5;border-color:#1A52B5}
+#atcTour .wa{background:#1E8E5A;border-color:#1E8E5A;color:#fff}
+#atcTour .x{border:none;background:none;color:#7A8799;padding:9px 4px;font-weight:600}
+#atcTour .x:hover{color:#0B2444}
+#atcTour .tkeys{margin-top:12px;font-size:12px;color:#97A3B3}
+#atcTour .tkeys b{font-weight:700;color:#7A8799;border:1px solid #E3E8EF;border-radius:5px;padding:0 5px}
+#atcTour .tload{position:fixed;left:50%;top:50%;width:28px;height:28px;margin:-14px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#3FC6B6;animation:atcSpin .7s linear infinite;opacity:0;transition:opacity .2s}
+#atcTour.busy .tload{opacity:1}
+@keyframes atcSpin{to{transform:rotate(360deg)}}
+#atcTourBtn{position:fixed;right:18px;bottom:18px;z-index:99990;display:none;align-items:center;gap:9px;background:#0B2444;color:#fff;border:none;border-radius:999px;padding:11px 18px 11px 14px;font:700 14px 'DM Sans',system-ui,Arial,sans-serif;box-shadow:0 10px 28px -8px rgba(11,36,68,.55);cursor:pointer;transition:transform .15s,box-shadow .15s}
+#atcTourBtn:hover{transform:translateY(-2px);box-shadow:0 14px 30px -8px rgba(11,36,68,.6)}
 #atcTourBtn i{width:10px;height:10px;border-radius:50%;background:#3FC6B6;box-shadow:0 0 0 4px rgba(63,198,182,.25)}
-@media (max-width:640px){#atcTour .tcard{left:16px!important;right:16px;width:auto;top:auto!important;bottom:16px}}
+#atcTourBtn small{font-weight:500;opacity:.75}
+@media (max-width:700px){#atcTour .tcard,#atcTour .tcard.atc-hero{left:12px!important;right:12px;width:auto;max-width:none;top:auto!important;bottom:12px;border-radius:16px}#atcTour .tarrow{display:none!important}#atcTour .tkeys{display:none}}
+@media (prefers-reduced-motion:reduce){#atcTour,#atcTour *{transition:none!important;animation:none!important}}
 </style>
 <script>
 (function () {
+  var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var W = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var $q = function (s) { try { return document.querySelector(s); } catch (e) { return null; } };
-  function side(id) { var b = $q('#sideNav .side-it[data-id="' + id + '"]'); if (b) b.click(); return W(900); }
-  function edTab(txt) { var t = [].slice.call(document.querySelectorAll('#v-editor .edtab')).filter(function (b) { return b.textContent.trim().indexOf(txt) === 0; })[0]; if (t) t.click(); return W(700); }
-  function mode(txt) { var t = [].slice.call(document.querySelectorAll('#v-editor button')).filter(function (b) { return b.textContent.trim() === txt; })[0]; if (t) t.click(); return W(900); }
-  function call(id) { if (typeof openCall === 'function') { S.edMode = null; openCall(id); } return W(1300); }
-  function vis(s) { var e = $q(s); return e && e.offsetParent !== null ? e : null; }
-
-  var STEPS = [
-    { go: function () { return side('home'); }, sel: null, k: 'Bem-vindo', t: 'A escala inteira num só lugar', p: 'Este tour passa por cada parte do ATRACCA em 2 minutos. Os dados são fictícios e você pode clicar em tudo: nada é enviado de verdade.' },
-    { go: function () { return side('home'); }, sel: '#v-home .stat-row', k: 'Meus afazeres', t: 'A fila do dia de cada pessoa', p: 'Atrasadas, para hoje, próximos 3 dias e escalas ativas. Um clique no card leva direto às pendências.' },
-    { sel: '#v-home .tk-card', k: 'Meus afazeres', t: 'Pendências de todos os setores', p: 'PDA, operacional, documental, Comex e financeiro numa lista só. A seta recolhe cada grupo, e a tarefa abre a escala no ponto certo.' },
-    { sel: '#v-home .home-side', k: 'Meus afazeres', t: 'Próximas 48 horas e alertas', p: 'Chegadas, atracações e saídas previstas, e os avisos que pedem ação agora.' },
-    { go: function () { return side('calls'); }, sel: '#v-calls .cl-card', k: 'Operacional', t: 'Todas as escalas', p: 'Situação do navio, ETA, ETB e ETS, cliente e o relatório do dia de cada escala, num quadro só.' },
-    { go: function () { return call('VSL-0002'); }, sel: '#v-editor .up-chip^', k: 'Escala', t: 'Datas ligadas em todos os setores', p: 'O operacional atualiza ETA, ETB e ETS uma vez. Documental e financeiro recebem na hora e os prazos se recalculam sozinhos.' },
-    { sel: '#v-editor .btn.primary', k: 'Relatórios', t: 'Relatório ao cliente em um clique', p: 'Agent’s Update, Berthing Prospects, Sailing Report e outros, montados com os dados da escala. Envie direto ou ajuste antes.' },
-    { go: function () { return edTab('Time log'); }, sel: '#v-editor .edtab.on', k: 'Time log e SOF', t: 'Fatos em ordem, SOF sem erro', p: 'Cada fato do navio entra no time log. O SOF sai dele, sem digitar de novo, com chuvas, feriados e segregação para laytime.' },
-    { go: function () { return edTab('Relatórios e e-mails'); }, sel: '#v-editor .edtab.on', k: 'Relatórios e e-mails', t: 'Quem recebe o quê', p: 'Destinatários por escala, histórico do que já foi enviado e prévia ao vivo do e-mail antes de mandar.' },
-    { go: function () { return mode('Documentação'); }, sel: '#v-editor .pill-tabs, #v-editor .edtabs, #v-editor', k: 'Documental · Comex', t: 'A mesma escala, visão do documental', p: 'Prazos do Porto Sem Papel, Mercante e Siscomex calculados pelas datas do navio, com o que falta e o que vence.' },
-    { go: function () { return side('docs'); }, sel: '#v-docs .stat-row', k: 'Documental · Comex', t: 'Nenhum prazo de sistema esquecido', p: 'Todas as escalas com o que está atrasado, o que vence hoje e o que vem pela frente no PSP e no Mercante.' },
-    { go: function () { return side('lu'); }, sel: '#v-lineup .lu-body', k: 'Line-up', t: 'Line-up do porto', p: 'Navios por terminal, esperados, atracados e saídos, com estatísticas e exportação.' },
-    { go: function () { return side('pi'); }, sel: '#v-lineup .lu-body', k: 'Port info', t: 'Restrições por terminal', p: 'Calado, LOA, boca e DWT de cada berço. O sistema avisa quando o navio passa do limite.' },
-    { go: function () { return side('prog'); }, sel: '#v-prog .pg-pane', k: 'Programação APS', t: 'Programação e praticagem', p: 'Formulário de atracação da APS e a praticagem do dia, ligados às escalas.' },
-    { go: function () { return side('geral'); }, sel: '#v-fin .kpis', k: 'Financeiro', t: 'Controle financeiro escala por escala', p: 'A receber, a pagar e saldo de cada escala. Os valores só aparecem para quem tem acesso ao financeiro.' },
-    { go: function () { return side('fcalls'); }, sel: '#v-fin .fin-tabs, #v-fin > div:last-child', k: 'Financeiro', t: 'PDA, fundos e FDA', p: 'A PDA sai das tarifas do porto com os dados do navio. Depois vêm os fundos, os custos reais e a FDA, sem planilha paralela.' },
-    { go: function () { return side('enq'); }, sel: '#v-fin .hero', k: 'Financeiro', t: 'PDAs avulsas', p: 'Cotações para clientes antes de a escala existir. Aprovada, vira escala com um clique.' },
-    { go: function () { return side('prev'); }, sel: '#v-fin .kpis', k: 'Financeiro', t: 'Previsão de caixa', p: 'O que entra e o que sai nos próximos dias, ligado a cada escala.' },
-    { go: function () { return side('bal'); }, sel: '#v-bal', k: 'Auditoria', t: 'Quem fez, o quê e quando', p: 'Cada ação fica registrada com usuário e horário.' },
-    { go: function () { return side('home'); }, sel: '.demo-who', k: 'Perfis', t: 'Veja como cada perfil enxerga', p: 'Troque aqui entre Mestre, Operacional, Documental, Financeiro e Gerente. Cada um vê só o que é do seu trabalho.' },
-    { sel: null, k: 'Pronto', t: 'Agora é com você', p: 'Explore à vontade. Para rever o tour, use o botão “Tour guiado” no canto da tela. Quer ver com uma escala real da sua agência? Fale com a gente no WhatsApp (13) 97425-1303.' }
-  ];
-
-  var root, spot, card, idx = 0, busy = false;
-  function build() {
-    root = document.createElement('div'); root.id = 'atcTour';
-    root.innerHTML = '<div class="spot none"></div><div class="tcard"><div class="tk"></div><h4></h4><p></p><div class="tbar"><span class="tdots"></span><button class="x" data-a="x">Sair</button><button data-a="b">Voltar</button><button class="go" data-a="n">Próximo</button></div></div>';
-    document.body.appendChild(root); spot = root.querySelector('.spot'); card = root.querySelector('.tcard');
-    root.addEventListener('click', function (e) { var a = e.target.getAttribute && e.target.getAttribute('data-a'); if (a === 'x') stop(); if (a === 'n') step(idx + 1); if (a === 'b') step(idx - 1); });
-    document.addEventListener('keydown', function (e) { if (!root || root.style.display === 'none') return; if (e.key === 'Escape') stop(); if (e.key === 'ArrowRight') step(idx + 1); if (e.key === 'ArrowLeft') step(idx - 1); });
-    window.addEventListener('resize', function () { if (root && root.style.display !== 'none') place(STEPS[idx]); });
+  function vis(s) { var e = $q(s); if (!e) return null; var r = e.getBoundingClientRect(); return (r.width > 4 && r.height > 4 && e.offsetParent !== null) ? e : null; }
+  function find(sel) {
+    if (!sel) return null;
+    var list = sel.split('|');
+    for (var i = 0; i < list.length; i++) { var t = list[i].trim(), up = /\^$/.test(t), e = vis(t.replace(/\^$/, '')); if (e) return up ? e.parentElement : e; }
+    return null;
   }
-  function place(s) {
-    var el = s.sel ? s.sel.split(',').map(function (x) { var t = x.trim(), up = /\^$/.test(t), e = vis(t.replace(/\^$/, '')); return e && up ? e.parentElement : e; }).filter(Boolean)[0] : null;
-    var vw = window.innerWidth, vh = window.innerHeight, cw = Math.min(380, vw - 32), ch = card.offsetHeight || 220;
-    if (!el) { spot.className = 'spot none'; spot.style.cssText = ''; card.style.left = Math.round((vw - cw) / 2) + 'px'; card.style.top = Math.round(vh * 0.28) + 'px'; return; }
-    var r = el.getBoundingClientRect();
-    if (r.top < 70 || r.bottom > vh - 20) { el.scrollIntoView({ block: 'center' }); r = el.getBoundingClientRect(); }
-    var pad = 8, top = Math.max(r.top - pad, 4), h = Math.min(r.height + pad * 2, vh - top - 4);
-    spot.className = 'spot'; spot.style.left = (r.left - pad) + 'px'; spot.style.top = top + 'px'; spot.style.width = (r.width + pad * 2) + 'px'; spot.style.height = h + 'px';
-    var x, y;
-    if (top + h + 14 + ch < vh) { y = top + h + 14; x = r.left; }
-    else if (top - 14 - ch > 0) { y = top - 14 - ch; x = r.left; }
-    else { y = Math.max(16, Math.min(vh - ch - 16, r.top)); x = r.right + 18 + cw < vw ? r.right + 18 : r.left - 18 - cw; }
-    card.style.left = Math.round(Math.max(16, Math.min(vw - cw - 16, x))) + 'px'; card.style.top = Math.round(Math.max(16, y)) + 'px';
-  }
-  function step(i) {
-    if (busy || i < 0 || i >= STEPS.length) { if (i >= STEPS.length) stop(); return; }
-    busy = true; idx = i; var s = STEPS[i];
-    Promise.resolve(s.go ? s.go() : null).catch(function () { }).then(function () {
-      card.querySelector('.tk').textContent = s.k; card.querySelector('h4').textContent = s.t; card.querySelector('p').textContent = s.p;
-      card.querySelector('.tdots').textContent = (i + 1) + ' de ' + STEPS.length;
-      card.querySelector('[data-a=b]').style.visibility = i ? 'visible' : 'hidden';
-      card.querySelector('[data-a=n]').textContent = i === STEPS.length - 1 ? 'Concluir' : (i ? 'Próximo' : 'Começar');
-      place(s); setTimeout(function () { place(s); busy = false; }, 320);
+  // espera o elemento aparecer (em vez de pausas fixas): a tela segue no ritmo do sistema
+  function waitFor(sel, max) {
+    return new Promise(function (res) {
+      if (!sel) return res(null);
+      var t0 = Date.now();
+      (function tick() { var e = find(sel); if (e) return res(e); if (Date.now() - t0 > (max || 2500)) return res(null); requestAnimationFrame(tick); })();
     });
   }
-  function start() { if (!root) build(); root.style.display = ''; btn.style.display = 'none'; step(0); }
-  function stop() { if (root) root.style.display = 'none'; btn.style.display = 'flex'; try { localStorage.setItem('atracca-tour-visto', '1'); } catch (e) { } }
-  var btn = document.createElement('button'); btn.id = 'atcTourBtn'; btn.innerHTML = '<i></i>Tour guiado'; btn.addEventListener('click', start);
+  function settle() { return new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); }); }
+  function side(id) { var b = $q('#sideNav .side-it[data-id="' + id + '"]'); if (b && !(b.classList.contains('on') && typeof S !== 'undefined' && S.view !== 'editor')) b.click(); }
+  function edTab(txt) { var t = [].slice.call(document.querySelectorAll('#v-editor .edtab')).filter(function (b) { return b.textContent.trim().indexOf(txt) === 0; })[0]; if (t && !t.classList.contains('on')) t.click(); }
+  function mode(txt) { var t = [].slice.call(document.querySelectorAll('#v-editor button')).filter(function (b) { return b.textContent.trim() === txt; })[0]; if (t && !t.classList.contains('on')) t.click(); }
+  function call(id) { if (typeof S !== 'undefined' && S.view === 'editor' && S.cur && S.cur.call && S.cur.call.id === id && S.edMode !== 'doc') return; if (typeof openCall === 'function') { S.edMode = null; S.edTab = 'ves'; openCall(id); } }
+
+  var STEPS = [
+    { hero: 1, go: function () { side('home'); }, k: 'Tour guiado', t: 'Conheça o ATRACCA em 2 minutos', p: 'Vamos passar por cada parte do sistema, do line-up ao fechamento financeiro. Os dados são fictícios: pode clicar em tudo, nada é enviado de verdade.' },
+    { go: function () { side('home'); }, sel: '#v-home .stat-row', k: 'Meus afazeres', t: 'A fila do dia de cada pessoa', p: 'Atrasadas, para hoje, próximos 3 dias e escalas ativas. Um clique no card leva direto às pendências.' },
+    { go: function () { side('home'); }, sel: '#v-home .tk-card', k: 'Meus afazeres', t: 'Pendências de todos os setores', p: 'PDA, operacional, documental, Comex e financeiro numa lista só. A seta recolhe cada grupo, e a tarefa abre a escala no ponto certo.' },
+    { go: function () { side('home'); }, sel: '#v-home .home-side', k: 'Meus afazeres', t: 'Próximas 48 horas e alertas', p: 'Chegadas, atracações e saídas previstas, e os avisos que pedem ação agora.' },
+    { go: function () { side('calls'); }, sel: '#v-calls .cl-card', k: 'Operacional', t: 'Todas as escalas num quadro', p: 'Situação do navio, ETA, ETB e ETS, cliente e o relatório do dia. Filtre por esperadas, fundeadas, atracadas e saídas.' },
+    { go: function () { call('VSL-0002'); }, sel: '#v-editor .up-chip^', k: 'Escala', t: 'Datas ligadas em todos os setores', p: 'O operacional atualiza ETA, ETB e ETS uma vez. Documental e financeiro recebem na hora e os prazos se recalculam sozinhos.' },
+    { go: function () { call('VSL-0002'); }, sel: '#v-editor .btn.primary', k: 'Relatórios', t: 'Relatório ao cliente em um clique', p: 'Agent’s Update, Berthing Prospects, Sailing Report e outros, montados com os dados da escala. Envie direto ou ajuste antes.' },
+    { go: function () { call('VSL-0002'); edTab('Time log'); }, sel: '#v-editor .edtabs^|#v-editor .edtab.on', k: 'Time log e SOF', t: 'Fatos em ordem, SOF sem erro', p: 'Cada fato do navio entra no time log. O SOF sai dele, sem digitar de novo, com chuvas, feriados e segregação para laytime.' },
+    { go: function () { call('VSL-0002'); edTab('Relatórios e e-mails'); }, sel: '#v-editor .edtabs^|#v-editor .edtab.on', k: 'Relatórios e e-mails', t: 'Quem recebe o quê', p: 'Destinatários por escala, histórico do que já foi enviado e prévia ao vivo do e-mail antes de mandar.' },
+    { go: function () { call('VSL-0002'); mode('Documentação'); }, sel: '#v-editor .pill-tabs|#v-editor', k: 'Documental · Comex', t: 'A mesma escala, visão do documental', p: 'Prazos do Porto Sem Papel, Mercante e Siscomex calculados pelas datas do navio, com o que falta e o que vence.' },
+    { go: function () { side('docs'); }, sel: '#v-docs .stat-row', k: 'Documental · Comex', t: 'Nenhum prazo de sistema esquecido', p: 'Todas as escalas com o que está atrasado, o que vence hoje e o que vem pela frente no PSP e no Mercante.' },
+    { go: function () { side('lu'); }, sel: '#v-lineup .lu-top|#v-lineup', k: 'Line-up', t: 'Line-up do porto', p: 'Navios por terminal, esperados, fundeados, atracados e saídos, com estatísticas e exportação em PDF e Excel.' },
+    { go: function () { side('pi'); }, sel: '#v-lineup .lu-body', k: 'Port info', t: 'Restrições por terminal', p: 'Calado, LOA, boca e DWT de cada berço. O sistema avisa quando o navio passa do limite.' },
+    { go: function () { side('prog'); }, sel: '#v-prog .pg-pane', k: 'Programação APS', t: 'Programação e praticagem', p: 'Formulário de atracação da APS e a praticagem do dia, ligados às escalas.' },
+    { go: function () { side('geral'); }, sel: '#v-fin .kpis', k: 'Financeiro', t: 'Controle financeiro escala por escala', p: 'A receber, a pagar e saldo de cada escala. Os valores só aparecem para quem tem acesso ao financeiro.' },
+    { go: function () { side('fcalls'); }, sel: '#v-fin .fin-tabs|#v-fin > div:last-child', k: 'Financeiro', t: 'PDA, fundos e FDA', p: 'A PDA sai das tarifas do porto com os dados do navio. Depois vêm os fundos, os custos reais e a FDA, sem planilha paralela.' },
+    { go: function () { side('enq'); }, sel: '#v-fin .hero', k: 'Financeiro', t: 'PDAs avulsas', p: 'Cotações para clientes antes de a escala existir. Aprovada, vira escala com um clique.' },
+    { go: function () { side('prev'); }, sel: '#v-fin .kpis', k: 'Financeiro', t: 'Previsão de caixa', p: 'O que entra e o que sai nos próximos dias, ligado a cada escala.' },
+    { go: function () { side('bal'); }, sel: '#v-bal > *:first-child|#v-bal', k: 'Auditoria', t: 'Quem fez, o quê e quando', p: 'Cada ação fica registrada com usuário e horário.' },
+    { go: function () { side('home'); }, sel: '.demo-who', k: 'Perfis', t: 'Veja como cada perfil enxerga', p: 'Troque aqui entre Mestre, Operacional, Documental, Financeiro e Gerente. Cada um vê só o que é do seu trabalho.' },
+    { hero: 2, go: function () { side('home'); }, k: 'Pronto', t: 'Agora é com você', p: 'Explore à vontade: o botão “Tour guiado” no canto da tela volta para cá quando quiser. Quer ver o ATRACCA com uma escala real da sua agência?' }
+  ];
+  var N = STEPS.length, KEY = 'atracca-tour-visto', PKEY = 'atracca-tour-passo';
+  var root, spot, card, arrow, idx = -1, token = 0, onKey, onMove, raf = 0;
+
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+
+  function build() {
+    root = document.createElement('div'); root.id = 'atcTour'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-live', 'polite');
+    root.innerHTML = '<div class="dim"></div><div class="pn"></div><div class="pn"></div><div class="pn"></div><div class="pn"></div><div class="spot"></div><div class="tload"></div><div class="tcard"><span class="tarrow"></span><div class="thead"><span class="tk"></span><span class="tn"></span></div><h4></h4><p></p><div class="tbarw"><i></i></div><div class="tbar"></div><div class="tkeys"><b>←</b> <b>→</b> para navegar · <b>Esc</b> para sair</div></div>';
+    document.body.appendChild(root);
+    spot = root.querySelector('.spot'); card = root.querySelector('.tcard'); arrow = root.querySelector('.tarrow');
+    root.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('[data-a]'); if (!a) return;
+      var k = a.getAttribute('data-a');
+      if (k === 'x') stop(); else if (k === 'n') go(idx + 1); else if (k === 'b') go(idx - 1); else if (k === 'r') { ls(PKEY, null); go(1); }
+    });
+    onKey = function (e) {
+      if (!root.classList.contains('on')) return;
+      if (e.key === 'Escape') { e.preventDefault(); stop(); }
+      else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); go(idx + 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); go(idx - 1); }
+    };
+    onMove = function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(function () { if (idx >= 0) place(STEPS[idx], true); }); };
+  }
+
+  function buttons(s, i) {
+    if (s.hero === 1) {
+      var resume = +ls(PKEY) || 0;
+      return (resume > 1 && resume < N - 1 ? '<button data-a="r" class="x">Recomeçar</button><span class="tsp"></span><button data-a="x">Explorar sozinho</button><button class="go" data-a="n" data-resume="' + resume + '">Continuar do passo ' + (resume + 1) + '</button>'
+        : '<span class="tsp"></span><button data-a="x">Explorar sozinho</button><button class="go" data-a="n">Começar o tour</button>');
+    }
+    if (s.hero === 2) return '<button data-a="b">Voltar</button><span class="tsp"></span><button data-a="x">Explorar</button><a class="tb wa" href="https://wa.me/5513974251303?text=' + encodeURIComponent('Olá! Vi a demonstração do ATRACCA e quero conversar.') + '" target="_blank" rel="noopener">Falar no WhatsApp</a>';
+    return '<button class="x" data-a="x">Sair</button><span class="tsp"></span><button data-a="b">Voltar</button><button class="go" data-a="n">' + (i === N - 2 ? 'Concluir' : 'Próximo') + '</button>';
+  }
+
+  function panes(L, T, R, B, vw, vh) { var p = root.querySelectorAll('.pn'); function S(e, x, y, w, h) { e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.width = Math.max(0, w) + 'px'; e.style.height = Math.max(0, h) + 'px'; } S(p[0], 0, 0, vw, T); S(p[1], 0, B, vw, vh - B); S(p[2], 0, T, L, B - T); S(p[3], R, T, vw - R, B - T); }
+  function place(s, quick) {
+    var vw = innerWidth, vh = innerHeight, mobile = vw <= 700;
+    var el = s.sel ? find(s.sel) : null;
+    var cw = card.offsetWidth || 400, ch = card.offsetHeight || 230;
+    if (!el) {
+      spot.classList.remove('ring'); root.classList.add('center');
+      spot.style.left = (vw / 2 - 1) + 'px'; spot.style.top = (vh / 2 - 1) + 'px'; spot.style.width = '2px'; spot.style.height = '2px';
+      arrow.style.display = 'none';
+      if (!mobile) { card.style.left = Math.round((vw - cw) / 2) + 'px'; card.style.top = Math.round(Math.max(24, (vh - ch) / 2 - 20)) + 'px'; }
+      return;
+    }
+    var r = el.getBoundingClientRect(), pad = 8;
+    var L = Math.max(r.left - pad, 6), T = Math.max(r.top - pad, 6), R = Math.min(r.right + pad, vw - 6), B = Math.min(r.bottom + pad, vh - 6);
+    spot.classList.add('ring'); root.classList.remove('center');
+    spot.style.left = L + 'px'; spot.style.top = T + 'px'; spot.style.width = (R - L) + 'px'; spot.style.height = (B - T) + 'px'; panes(L, T, R, B, vw, vh);
+    if (mobile) { arrow.style.display = 'none'; return; }
+    var gap = 16, x, y, side;
+    if (B + gap + ch <= vh - 12) { side = 'b'; y = B + gap; x = Math.min(Math.max(L, 16), vw - cw - 16); }
+    else if (T - gap - ch >= 12) { side = 't'; y = T - gap - ch; x = Math.min(Math.max(L, 16), vw - cw - 16); }
+    else if (R + gap + cw <= vw - 12) { side = 'r'; x = R + gap; y = Math.min(Math.max(T, 16), vh - ch - 16); }
+    else if (L - gap - cw >= 12) { side = 'l'; x = L - gap - cw; y = Math.min(Math.max(T, 16), vh - ch - 16); }
+    else { side = ''; x = vw - cw - 24; y = vh - ch - 24; }
+    card.style.left = Math.round(x) + 'px'; card.style.top = Math.round(y) + 'px';
+    if (!side) { arrow.style.display = 'none'; return; }
+    arrow.style.display = 'block'; arrow.style.left = arrow.style.top = arrow.style.right = arrow.style.bottom = '';
+    var cx = Math.min(Math.max((L + R) / 2 - x - 7, 18), cw - 32), cy = Math.min(Math.max((T + B) / 2 - y - 7, 18), ch - 32);
+    if (side === 'b') { arrow.style.top = '-7px'; arrow.style.left = cx + 'px'; }
+    if (side === 't') { arrow.style.bottom = '-7px'; arrow.style.left = cx + 'px'; }
+    if (side === 'r') { arrow.style.left = '-7px'; arrow.style.top = cy + 'px'; }
+    if (side === 'l') { arrow.style.right = '-7px'; arrow.style.top = cy + 'px'; }
+  }
+
+  function scrollTo(el) {
+    if (!el) return Promise.resolve();
+    var r = el.getBoundingClientRect(), vh = innerHeight;
+    if (r.top >= 80 && r.bottom <= vh - 24) return Promise.resolve();
+    if (r.height > vh * 0.7 && r.top >= 80 && r.top < vh * 0.5) return Promise.resolve();
+    el.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: r.height > vh * 0.6 ? 'start' : 'center' });
+    return W(REDUCED ? 30 : 420);
+  }
+
+  function go(i) {
+    if (i < 0) return;
+    if (i >= N) return stop();
+    var s = STEPS[i];
+    var resumeBtn = (idx === 0 && i === 1) ? root.querySelector('[data-resume]') : null;
+    if (resumeBtn) i = +resumeBtn.getAttribute('data-resume'), s = STEPS[i];
+    var my = ++token; idx = i; if (!s.hero) ls(PKEY, String(i));
+    card.classList.remove('show'); root.classList.add('busy');
+    Promise.resolve().then(function () { try { s.go && s.go(); } catch (e) { } })
+      .then(function () { return waitFor(s.sel, 2500); })
+      .then(function (el) { return scrollTo(el); })
+      .then(settle)
+      .then(function () {
+        if (my !== token) return;
+        root.classList.remove('busy');
+        card.classList.toggle('atc-hero', !!s.hero);
+        card.querySelector('.tk').textContent = s.k;
+        card.querySelector('.tn').textContent = s.hero ? '' : (i + ' de ' + (N - 2));
+        card.querySelector('h4').textContent = s.t; card.querySelector('p').textContent = s.p;
+        card.querySelector('.tbarw').style.display = s.hero ? 'none' : '';
+        card.querySelector('.tbarw i').style.width = Math.round(i / (N - 2) * 100) + '%';
+        card.querySelector('.tbar').innerHTML = buttons(s, i);
+        card.querySelector('.tkeys').style.display = s.hero ? 'none' : '';
+        place(s);
+        requestAnimationFrame(function () { card.classList.add('show'); var f = card.querySelector('.go,[data-a="n"]'); if (f) f.focus({ preventScroll: true }); });
+      });
+  }
+
+  function start(from) {
+    if (!root) build();
+    document.addEventListener('keydown', onKey, true); addEventListener('resize', onMove); addEventListener('scroll', onMove, true);
+    root.style.display = ''; requestAnimationFrame(function () { root.classList.add('on'); });
+    btn.style.display = 'none'; idx = -1; go(from || 0);
+  }
+  function stop() {
+    token++;
+    if (root) { root.classList.remove('on'); card.classList.remove('show'); setTimeout(function () { root.style.display = 'none'; }, 260); }
+    document.removeEventListener('keydown', onKey, true); removeEventListener('resize', onMove); removeEventListener('scroll', onMove, true);
+    ls(KEY, '1'); if (idx >= N - 1) ls(PKEY, null);
+    btnLabel(); btn.style.display = 'flex';
+  }
+  var btn = document.createElement('button'); btn.id = 'atcTourBtn'; btn.type = 'button';
+  function btnLabel() { var p = +ls(PKEY) || 0; btn.innerHTML = '<i></i>Tour guiado' + (p > 1 && p < N - 1 ? ' <small>· passo ' + (p + 1) + '</small>' : ''); }
+  btnLabel(); btn.addEventListener('click', function () { start(0); });
   document.body.appendChild(btn);
-  window.ATCTOUR = { start: start, stop: stop, step: function (i) { step(i); } };
+  window.ATCTOUR = { start: start, stop: stop, step: function (i) { if (!root || !root.classList.contains('on')) start(i); else go(i); } };
+
   function loggedIn() { var lg = document.getElementById('login'); if (!vis('#sideNav')) return false; if (!lg) return true; var cs = getComputedStyle(lg); return lg.classList.contains('off') || cs.visibility === 'hidden' || cs.display === 'none'; }
   var tries = 0, iv = setInterval(function () {
-    if (!loggedIn()) { if (++tries > 600) clearInterval(iv); return; }
+    if (!loggedIn()) { if (++tries > 1200) clearInterval(iv); return; }
     clearInterval(iv); btn.style.display = 'flex';
-    var seen = null; try { seen = localStorage.getItem('atracca-tour-visto'); } catch (e) { }
-    if (!seen) setTimeout(start, 1200);
-  }, 500);
+    if (!ls(KEY)) setTimeout(function () { start(0); }, 900);
+  }, 400);
 })();
 </script>
 
