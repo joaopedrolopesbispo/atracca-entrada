@@ -13327,7 +13327,7 @@ function progNap(pane) {
 // =============================================================== SURVEY (Portside · padrão MIP)
 // Programação do supervisor → operação em campo (checklist, SOF, volumes, fotos, materiais, mensagens ao grupo) → fechamento do relatório.
 // Mesmo visual do ATRACCA: cabeçalho .pg-h, abas .lu-kinds, tabelas .tbl, janela de evento igual à do time log.
-var SVY = { tab: window.ATR_PRODUCT === 'survey' ? 'painel' : 'prog', d: null, ver: null, os: null, ot: 'chk', flt: 'and', t: null, booted: false };
+var SVY = { tab: window.ATR_PRODUCT === 'survey' ? 'painel' : 'prog', d: null, ver: null, os: null, ot: 'cmp', flt: 'and', t: null, booted: false };
 
 // ---------------------------------------------------------------- catálogos
 var SVY_TYPES = {
@@ -13563,7 +13563,7 @@ function svyProg(root) {
     if (!list.length) return el('div', { class: 'empty2', text: empty });
     return el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['#', 'Cliente', 'Navio / Local', 'Escopo', 'Volumes', 'Início previsto', 'Equipe', 'Status', ''].map(function (h) { return el('th', { text: h }); }))),
       el('tbody', {}, list.map(function (o, i) {
-        return el('tr', { class: 'svy-click', on: { click: function () { svyOpen(o.id, 'chk'); } } }, el('td', { class: 'num', text: String(i + 1) }), el('td', {}, el('b', { text: o.cliente })),
+        return el('tr', { class: 'svy-click', on: { click: function () { svyOpen(o.id, 'cmp'); } } }, el('td', { class: 'num', text: String(i + 1) }), el('td', {}, el('b', { text: o.cliente })),
           el('td', {}, document.createTextNode(o.navio && !/^none$/i.test(o.navio) ? 'M/V ' + o.navio : o.local), el('div', { class: 'sub', text: (o.navio && !/^none$/i.test(o.navio) ? o.local + ' · ' : '') + (o.cidade || '') + (o.uf ? '/' + o.uf : '') })),
           el('td', { text: o.escopo }), el('td', { text: o.qtd }), el('td', { text: o.inicio || '—' }), el('td', { text: (o.equipe || []).join(', ') }), el('td', {}, svyStChip(o)),
           el('td', {}, el('button', { class: 'iconbtn', title: 'editar dados', on: { click: function (ev) { ev.stopPropagation(); svyOsDlg(o); } } }, ic('pencil'))));
@@ -13715,7 +13715,7 @@ function svyOpsList(root) {
   var st = (F.filter(function (f) { return f[0] === SVY.flt; })[0] || F[0])[2], L = svyD().os.filter(function (o) { return o.st === st && svyVisible(o); });
   if (!L.length) { add(root, el('div', { class: 'card empty2', text: 'Nada aqui.' })); return; }
   add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['OS', 'Cliente', 'Navio / Local', 'Escopo', 'Equipe', 'SOF', 'Checklist', 'Campo', 'Relatório'].map(function (h) { return el('th', { text: h }); }))),
-    el('tbody', {}, L.map(function (o) { var p = svyProgress(o); return el('tr', { class: 'svy-click', on: { click: function () { svyOpen(o.id, 'chk'); } } },
+    el('tbody', {}, L.map(function (o) { var p = svyProgress(o); return el('tr', { class: 'svy-click', on: { click: function () { svyOpen(o.id, 'cmp'); } } },
       el('td', { class: 'num', text: o.num }), el('td', {}, el('b', { text: o.cliente })), el('td', { text: o.navio && !/^none$/i.test(o.navio) ? 'M/V ' + o.navio : o.local }), el('td', { text: o.escopo }), el('td', { text: (o.equipe || []).join(', ') }),
       el('td', { class: 'num', text: String((o.sof || []).length) }), el('td', {}, el('div', { class: 'svy-prog' }, el('i', { style: 'width:' + p.p + '%' })), el('span', { class: 'sub', text: p.p + '%' })), el('td', {}, svyStChip(o)), el('td', {}, svyRelChip(o))); }))))));
 }
@@ -13743,11 +13743,12 @@ function svyOsPage(root, o) {
       E && o.st === 'prevista' ? el('button', { class: 'btn primary sm', on: { click: function () { o.st = 'iniciada'; svyEvDlg(o, null, ves ? 'Chegada do inspetor ao terminal' : 'Chegada do inspetor ao local'); } } }, ic('check'), document.createTextNode(' Iniciar operação')) : null,
       E && o.st === 'iniciada' ? el('button', { class: 'btn sm', on: { click: function () { var open = (o.sof || []).filter(function (r) { return r.per && !r.b; }).length; confirmBox('Encerrar em campo', 'Encerrar a operação em campo e enviar para o fechamento do relatório?' + (open ? ' Há ' + open + ' evento(s) do SOF sem fim.' : '') + (p.p < 100 ? ' Checklist em ' + p.p + '%.' : ''), 'Encerrar', function () { o.st = 'concluida'; o.rel = 'fechar'; o.fimCampo = svyNow(); o.fimPor = svyMe(); svySave(true); renderSvy(); sideSync(); try { bellPaint(); } catch (e) { } toast('Campo concluído. A operação foi para o documental fechar o relatório.'); }); } } }, document.createTextNode('Encerrar em campo')) : null)));
   if (SVY.ot === 'fot') SVY.ot = 'vol';
-  var tabs = [['dad', 'Dados'], ['chk', 'Checklist', p.d + '/' + p.n], ['grp', 'Reports', String((o.msgs || []).length)], ['mat', 'Materiais', String((o.mat || []).length)], ['docs', 'Documentos', String((o.docs || []).length)], ['vol', 'Volumes e fotos', String((o.fotos || []).length)], ['sof', 'SOF', String((o.sof || []).length)]];
-  add(root, svyQuickBar(o, E));
+  if (SVY.ot === 'cmp' && svyPapel() === 'documental') SVY.ot = 'dad';
+  var tabs = [['cmp', 'Campo'], ['dad', 'Dados'], ['chk', 'Checklist', p.d + '/' + p.n], ['grp', 'Reports', String((o.msgs || []).length)], ['mat', 'Materiais', String((o.mat || []).length)], ['docs', 'Documentos', String((o.docs || []).length)], ['vol', 'Volumes e fotos', String((o.fotos || []).length)], ['sof', 'SOF', String((o.sof || []).length)]];
+  if (SVY.ot !== 'cmp') add(root, svyQuickBar(o, E));
   add(root, el('div', { class: 'lu-kinds' }, tabs.map(function (t) { return el('button', { class: SVY.ot === t[0] ? 'on' : '', on: { click: function () { SVY.ot = t[0]; renderSvy(); } } }, document.createTextNode(t[1]), t[2] ? el('span', { text: t[2] }) : null); })));
   var pane = el('div', { class: 'pg-pane' }); add(root, pane);
-  ({ dad: svyTDad, chk: svyTChk, sof: svyTSof, vol: svyTVolMip, mat: svyTMat, docs: svyTDocs, grp: svyTGrp }[SVY.ot] || svyTChk)(pane, o);
+  ({ cmp: svyTCampo, dad: svyTDad, chk: svyTChk, sof: svyTSof, vol: svyTVolMip, mat: svyTMat, docs: svyTDocs, grp: svyTGrp }[SVY.ot] || svyTChk)(pane, o);
   if (E) add(root, el('button', { class: 'svy-fab', title: 'Tirar foto', on: { click: function () { svyPhotoDlg(o, {}); } } }, ic('camera')));
 }
 function svyTDad(pane, o) {
@@ -13794,8 +13795,8 @@ function svyDataItem(o, x) {
 }
 
 // ---------------------------------------------------------------- SOF em português (janela igual à do time log)
-function svyVolLabel(v) { return v ? ((v.tipo === 'Trafo' ? 'Trafo ' : (v.tipo ? v.tipo + ' ' : '')) + (v.sn || v.vol || '')).trim() : ''; }
-function svyVolLabelEn(v) { return v ? ((v.tipo === 'Trafo' ? 'transformer ' : (v.tipo ? v.tipo.toLowerCase() + ' ' : '')) + (v.sn || v.vol || '')).trim() : ''; }
+function svyVolLabel(v) { return v ? ((v.tipo === 'Trafo' ? 'Trafo ' : (v.tipo ? v.tipo + ' ' : '')) + (v.ident ? 'ID ' + v.ident + ' ' : '') + (v.sn || (v.ident ? '' : v.vol) || '')).trim() : ''; }
+function svyVolLabelEn(v) { return v ? ((v.tipo === 'Trafo' ? 'transformer ' : (v.tipo ? v.tipo.toLowerCase() + ' ' : '')) + (v.ident ? 'ID ' + v.ident + ' ' : '') + (v.sn || (v.ident ? '' : v.vol) || '')).trim() : ''; }
 function svySofText(r) { return trim(r.ev) + (trim(r.comp) ? ' – ' + trim(r.comp) : ''); }
 function svyEvDlg(o, r0, pre, opt) {
   opt = opt || {}; var isNew = !r0, r = r0 || {}, chosen = { s: isNew ? (pre || '') : (r.s0 || '') };
@@ -13884,7 +13885,7 @@ function svyTSof(pane, o) {
 // ---------------------------------------------------------------- volumes (planilha)
 function svyTVol(pane, o) {
   var E = S.role !== 'viewer' && o.st !== 'concluida' && svyPapel() !== 'documental', T = SVY_TYPES[o.tipo] || SVY_TYPES.LS, V = o.vols = o.vols || [];
-  var cols = [['vol', 'Volume', '72px'], ['tipo', 'Tipo', '110px'], ['sn', 'Nº de série / ID', '130px'], ['of', 'OF', '110px'], ['peso', 'Peso (t)', '70px']];
+  var cols = [['vol', 'Volume', '72px'], ['tipo', 'Tipo', '110px'], ['ident', 'ID / caixa', '80px'], ['sn', 'S/N', '130px'], ['nf', 'NF', '90px'], ['of', 'OF', '110px'], ['peso', 'Peso (t)', '70px']];
   if (T[4]) cols.push(['porao', 'Porão / posição', '130px']); if (o.tipo === 'ST' || o.tipo === 'UN') cols.push(['cont', 'Contêiner', '130px'], ['lacre', 'Lacre', '90px']);
   cols.push(['ini', 'Início', '130px'], ['fim', 'Término', '130px'], ['dano', 'Avarias / remarks (PT)', '']);
   var tb = el('tbody');
@@ -13897,6 +13898,7 @@ function svyTVol(pane, o) {
       E ? el('button', { class: 'iconbtn', title: 'remover', on: { click: function () { V.splice(i, 1); svySave(); renderSvy(); } } }, ic('x')) : null)));
   });
   add(pane, el('div', { class: 'panel2' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Volumes e sequência' }), el('span', { class: 'sub', text: 'o horário entra sozinho quando o embarque / carregamento / ripagem é lançado no SOF' }), el('div', { class: 'spacer' }),
+    E ? el('button', { class: 'btn sm', on: { click: function () { svyVolPaste(o); } } }, ic('copy'), document.createTextNode(' Colar lista')) : null,
     E ? el('button', { class: 'btn sm', on: { click: function () { var n = prompt('Quantos volumes criar?', '1'); n = Math.min(500, parseInt(n, 10) || 0); var b = V.length; for (var k = 1; k <= n; k++) V.push({ id: svyId(), vol: pad2(b + k) + '/' + pad2(b + n), tipo: 'Volume' }); svySave(); renderSvy(); } } }, document.createTextNode('Em lote')) : null,
     E ? el('button', { class: 'btn primary sm', on: { click: function () { V.push({ id: svyId(), vol: pad2(V.length + 1) + '/' + pad2(V.length + 1), tipo: o.tipo === 'TR' || o.tipo === 'LT' ? 'Trafo' : 'Volume' }); svySave(); renderSvy(); } } }, ic('plus'), document.createTextNode(' Volume')) : null),
     V.length ? el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-sheet' }, el('thead', {}, el('tr', {}, el('th', { text: '#' }), cols.map(function (c) { return el('th', { text: c[1] }); }), el('th'))), tb)) : el('div', { class: 'empty2', text: 'Nenhum volume. Toque em + Volume.' })));
@@ -14044,6 +14046,145 @@ var SVY_TPL = [
   { k: 'sof', t: 'SOF da operação', auto: true, mip: 'Ao terminar: SOF completo, horário 24 h, em ordem.', f: [], txt: function (f, o) { return SVY_MSG.sof(o); } }
 ];
 
+
+// ---------------------------------------------------------------- CAMPO: a tela do inspetor. Fases do dia, volumes já cadastrados para tocar e fotografar, início e fim só onde o evento tem duração
+function svyOpWord(o) { return { LS: 'Embarque', DS: 'Descarga', LA: 'Peação', LT: 'Carregamento', CC: 'Carregamento', ST: 'Ova', UN: 'Desova', TR: 'Movimentação' }[o.tipo] || 'Operação'; }
+function svyCondWord(o) { return o.tipo === 'CC' ? 'Cargo condition' : 'Pré-inspeção'; }
+function svyVolEv(o) { return { LS: 'Embarque do #', DS: 'Descarga do #', LT: 'Carregamento do # na carreta / linha de eixo', CC: 'Carregamento do # na carreta / linha de eixo', TR: 'Ripagem (skidding) do #', LA: 'Peação (lashing) do #', ST: 'Ova do #', UN: 'Desova do #' }[o.tipo] || 'Embarque do #'; }
+function svyVolHead(v) { return 'Volume ' + (v.vol || '') + (v.ident ? '\n\nID: ' + v.ident : '\n') + (v.sn ? '\nS/N: ' + v.sn : '') + (v.nf ? '\nNF: ' + v.nf : ''); }
+function svyVolShort(v) { return 'volume ' + (v.vol || '') + [v.ident ? 'ID ' + v.ident : '', v.sn ? 'S/N ' + v.sn : ''].filter(Boolean).map(function (x, i) { return (i ? ' · ' : ' (') + x; }).join('') + (v.ident || v.sn ? ')' : ''); }
+function svyFase(o) {
+  if (o.fase) return o.fase; var d = function (k) { return !!svyLogDone(o, k); };
+  if (!d('lib') && !d('noloc')) return 'ch'; if (!d('ini')) return 'cc'; if (!d('fim')) return 'op'; return 'enc';
+}
+/** compartilha texto + fotos (iPhone/Android abrem a folha de compartilhar com o WhatsApp); sem suporte, manda só o texto */
+function svyShare(o, text, ids) {
+  ids = (ids || []).slice(0, 10);
+  if (!ids.length || !navigator.canShare) { svySendWa(o, text); return; }
+  Promise.all(ids.map(function (id, i) { return svyIdbGet(id).then(function (d) { if (!d) return null; return fetch(d).then(function (r) { return r.blob(); }).then(function (b) { return new File([b], 'foto' + (i + 1) + '.jpg', { type: 'image/jpeg' }); }); }); }))
+    .then(function (fs) { fs = fs.filter(Boolean); if (!fs.length || !navigator.canShare({ files: fs })) throw 0; try { navigator.clipboard.writeText(text); } catch (e) { } return navigator.share({ files: fs, text: text }); })
+    .catch(function (e) { if (e && e.name === 'AbortError') return; svySendWa(o, text); });
+}
+/** caixinha rápida: horário já preenchido, prévia, enviar ou só registrar */
+function svyQuick(o, title, mk, commit, opt) {
+  opt = opt || {}; var now = svyNow(), hT = el('input', { class: 'in', value: svyHm(now), style: 'width:96px;font:700 20px var(--font);text-align:center' });
+  var obs = el('textarea', { class: 'in', rows: 2, placeholder: opt.ph || 'complemento (opcional)' }), box = el('div', {}), cur = { t: '' };
+  var paint = function () { cur.t = mk(normTime(hT.value) || svyHm(now), trim(obs.value)); box.innerHTML = ''; add(box, svyPhone(o.grupo || 'Grupo do cliente', cur.t)); };
+  hT.addEventListener('input', paint); obs.addEventListener('input', paint); paint();
+  var chips = opt.chips ? el('div', { class: 'svy-quick' }, opt.chips.map(function (c) { return el('button', { type: 'button', class: 'btn sm', text: c, on: { click: function () { obs.value = c; paint(); } } }); })) : null;
+  var go = function (send) { var h = normTime(hT.value); if (!/^\d{2}:\d{2}$/.test(h || '')) { toast('Horário inválido (hh:mm).', true); return false; } var at = svyDay(now) + ' ' + h;
+    commit(at, trim(obs.value)); o.msgs = o.msgs || []; o.msgs.push({ k: opt.k || 'campo', t: title, vol: opt.vol || '', text: cur.t, at: at, by: svyMe() }); if (o.st === 'prevista') o.st = 'iniciada'; svySave(); sideSync();
+    if (send) svyShare(o, cur.t, opt.ids ? opt.ids() : []); setTimeout(renderSvy, 60); return true; };
+  modal(title, el('div', { class: 'svy-rm' }, el('div', {}, el('div', { class: 'f' }, el('label', { text: 'Horário' }), hT), el('label', { class: 'lu-lbl', style: 'margin-top:10px', text: 'Complemento' }), chips, obs,
+    el('div', { class: 'sub', style: 'margin-top:8px;font-size:12px', text: 'Vai para o grupo com o horário e entra no SOF.' })), box),
+    [{ t: 'Cancelar' }, { t: 'Só registrar', fn: function () { return go(false); } }, { t: o.grupoLink ? 'Enviar ao grupo' : 'Enviar no WhatsApp', cls: 'primary', fn: function () { return go(true); } }], { wide: true });
+}
+/** início / fim da operação de um volume */
+function svyVolOp(o, v, end) {
+  var evs = svyVolEv(o), w = svyOpWord(o).toLowerCase(), open = (o.sof || []).filter(function (r) { return r.vol === v.id && r.s0 === evs && !r.b; })[0];
+  if (end && !open) return;
+  svyQuick(o, (end ? 'Fim · ' : 'Início · ') + 'Volume ' + v.vol,
+    function (h, c) { return end ? svyVolHead(v) + '\n\n' + svyOpWord(o) + ' finalizado às ' + h + '.' + (c ? '\n' + c : '') : h + ' – Início do ' + w + ' do ' + svyVolShort(v) + '.' + (c ? ' ' + c : ''); },
+    function (at, c) { if (end) { open.b = at; if (c) open.comp = c; svyVolSync(o, open); } else { var def = svyEvDef(evs); var r = { id: svyId(), s0: evs, ev: evs.replace('#', svyVolLabel(v)), comp: c, a: at, b: '', per: true, vol: v.id, cat: 'op', en: def ? def[2].replace('#', svyVolLabelEn(v)) : '' }; o.sof = o.sof || []; o.sof.push(r); svyVolSync(o, r); } },
+    { k: end ? 'volfim' : 'volini', vol: v.id, chips: end ? ['Peação concluída.', 'Volume posicionado conforme plano.', 'Sem avarias aparentes durante a operação.'] : null, ids: end ? function () { return (o.fotos || []).filter(function (p) { return p.vol === v.id && p.fase === 'op'; }).map(function (p) { return p.id; }).slice(-6); } : null });
+}
+function svyVolPaste(o) {
+  var ta = el('textarea', { class: 'in', rows: 9, placeholder: 'Uma linha por volume. Ex.:\n18  11001-T1  241291\nID: 16  S/N: 11001-T1\nWooden box 03  A24165' });
+  modal('Colar a lista de volumes', el('div', {}, el('div', { class: 'sub', style: 'margin-bottom:8px', text: 'Cole do packing list, do e-mail ou do grupo. Cada linha vira um volume com ID, S/N e NF; o inspetor só toca no volume na hora.' }), ta), [{ t: 'Cancelar' }, { t: 'Criar volumes', cls: 'primary', fn: function () {
+    var L = ta.value.split('\n').map(trim).filter(Boolean); if (!L.length) return false; var V = o.vols = o.vols || [], base = V.length, tot = base + L.length;
+    L.forEach(function (ln) { var x = { id: svyId(), tipo: /trafo|transform/i.test(ln) ? 'Trafo' : /box|caixa/i.test(ln) ? 'Wooden Box' : /cont/i.test(ln) ? 'Container' : (o.tipo === 'TR' ? 'Trafo' : 'Volume') };
+      var m; if ((m = ln.match(/\bID[:\s]*([\w\-\/]+)/i))) x.ident = m[1]; if ((m = ln.match(/S\/?N[:\s]*([\w\-\/]+)/i))) x.sn = m[1]; if ((m = ln.match(/NF[:\s]*(\d+)/i))) x.nf = m[1];
+      if (!x.ident && !x.sn) { var t = ln.replace(/^(trafo|wooden box|caixa|volume|box)\s*/i, '').split(/\s{2,}|\t|;|\s-\s|\s/).filter(Boolean); if (t.length === 1) x.sn = t[0]; else { x.ident = t[0]; x.sn = t[1]; if (t[2] && /^\d{4,}$/.test(t[2])) x.nf = t[2]; } }
+      V.push(x); });
+    V.forEach(function (v, i) { v.vol = pad2(i + 1) + '/' + pad2(V.length); }); svySave(); renderSvy(); toast(L.length + ' volume(s) criados.'); } }]);
+  setTimeout(function () { ta.focus(); }, 60);
+}
+/** botão de evento do dia (pontual ou com início e fim) */
+function svyEvBtn(o, k, E, lab) {
+  var L = SVY_LOG.filter(function (x) { return x.k === k; })[0], d = svyLogDone(o, k), open = L.toggle ? svyOpenRow(o, L.toggle) : (L.per && L.ev && typeof L.ev === 'string' ? svyOpenRow(o, new RegExp('^' + L.ev.replace(/[()]/g, '\\$&') + '$')) : null);
+  if (k === 'espera') open = svyOpenRow(o, /^Aguardando (chegada|material|pessoal)/);
+  if (k === 'par') open = svyOpenRow(o, /^(Paralisado|Refeição|Troca de turno|Pane|Operação paralisada)/);
+  var nm = lab || L.t, per = !!(L.per || L.toggle), state = open ? 'run' : d ? 'ok' : '';
+  var sub = open ? 'desde ' + svyHm(open.a) + ' · tocar p/ encerrar' : d ? svyHm(d.at) + (per ? ' · terminou' : '') : per ? 'início e fim' : 'tocar';
+  if (k === 'par' && open) { nm = 'Retorno'; } if (k === 'espera' && open) nm = 'Fim da espera';
+  return el('button', { class: 'svy-ce ' + state + (per ? ' per' : ''), disabled: !E, on: { click: function () {
+    if (k === 'par' && open) return svyLogDlg(o, 'ret');
+    if (k === 'espera' && open) return svyQuick(o, 'Fim da espera', function (h) { return h + ' – ' + open.ev.replace(/^Aguardando chegada da carreta \/ linha de eixo$/, 'Caminhão / linha de eixo chegou') + (/^Aguardando/.test(open.ev) && !/carreta/.test(open.ev) ? ' – encerrado' : '') + '.'; }, function (at) { open.b = at; }, { k: 'log:espera' });
+    svyLogDlg(o, k); } } }, el('b', { text: nm }), el('span', { text: sub }));
+}
+function svyTCampo(pane, o) {
+  var E = S.role !== 'viewer' && o.st !== 'concluida' && svyPapel() !== 'documental', V = o.vols || [], F = svyFase(o), opw = svyOpWord(o), cw = svyCondWord(o);
+  var FS = [['ch', 'Chegada'], ['cc', cw], ['op', opw], ['enc', 'Encerramento']];
+  // em andamento
+  var open = (o.sof || []).filter(function (r) { return r.per && !r.b; });
+  add(pane, el('div', { class: 'svy-cf' }, FS.map(function (f, i) { var idx = FS.map(function (x) { return x[0]; }).indexOf(F); return el('button', { class: (f[0] === F ? 'on' : '') + (i < idx ? ' done' : ''), on: { click: function () { o.fase = f[0]; svySave(); renderSvy(); } } }, el('i', { text: String(i + 1) }), el('span', { text: f[1] })); })));
+  if (open.length) add(pane, el('div', { class: 'svy-run' }, open.map(function (r) { var v = svyVol(o, r.vol); return el('div', { class: 'svy-run-i' }, el('span', { class: 'svy-dot' }), el('div', { style: 'flex:1;min-width:0' }, el('b', { text: svySofText(r) }), el('div', { class: 'sub', text: 'desde ' + svyHm(r.a) })),
+    E ? el('button', { class: 'btn sm primary', text: 'Fim', on: { click: function () { if (v && r.s0 === svyVolEv(o)) return svyVolOp(o, v, true); if (/DDS/.test(r.ev)) return svyLogDlg(o, 'dds'); if (/^Inspeção da carga$/.test(r.ev)) return svyLogDlg(o, 'cc'); if (/^(Paralisado|Refeição|Troca|Pane|Operação paralisada)/.test(r.ev)) return svyLogDlg(o, 'ret'); if (/^Aguardando (liberação|responsável)/.test(r.ev)) return svyLogDlg(o, 'lib');
+      svyQuick(o, 'Fim · ' + r.ev, function (h) { return svySofText(r) + ' – encerrado às ' + h + '.'; }, function (at) { r.b = at; svyVolSync(o, r); }); } } }) : null); })));
+  var grid = function (ks) { return el('div', { class: 'svy-ces' }, ks.map(function (k) { return Array.isArray(k) ? svyEvBtn(o, k[0], E, k[1]) : svyEvBtn(o, k, E); })); };
+  var sec = function (t, sub, kids) { return el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { text: t }), sub ? el('span', { class: 'sub', text: sub }) : null), el('div', { class: 'panel2-b' }, kids)); };
+  if (F === 'ch') add(pane, sec('Chegada', 'na ordem em que acontece', grid(['pres', 'aguard', 'lib', 'noloc', 'dds'])));
+  if (F === 'cc' || F === 'op') {
+    if (F === 'cc') add(pane, sec(cw, 'toque no volume, fotografe e mande a condição', grid([['cc', cw]])));
+    else add(pane, sec(opw, 'eventos da operação', el('div', {}, grid(['espera', 'ini', 'par', 'upd']), el('div', { class: 'row', style: 'gap:8px;margin-top:10px;flex-wrap:wrap' }, E ? el('button', { class: 'btn sm', on: { click: function () { svyRepModal(o, 'veiculo'); } } }, ic('send'), document.createTextNode(' Dados do veículo')) : null, E ? el('button', { class: 'btn sm', on: { click: function () { svyRepModal(o, 'notar'); } } }, ic('send'), document.createTextNode(' Favor notar')) : null))));
+    add(pane, svyVolList(o, E, F));
+  }
+  if (F === 'enc') add(pane, sec('Encerramento', '', el('div', {}, grid(['fim', 'sai']), el('div', { class: 'row', style: 'gap:8px;margin-top:10px;flex-wrap:wrap' }, E ? el('button', { class: 'btn sm', on: { click: function () { svyRepModal(o, 'periodo'); } } }, ic('send'), document.createTextNode(' Resumo do período')) : null, E ? el('button', { class: 'btn sm', on: { click: function () { svyRepModal(o, 'sof'); } } }, ic('send'), document.createTextNode(' SOF no grupo')) : null))));
+  // linha do tempo do dia
+  var M = (o.msgs || []).slice(-6).reverse();
+  add(pane, sec('Enviado hoje', (o.msgs || []).length + ' mensagens', M.length ? el('div', { class: 'svy-tl' }, M.map(function (m) { return el('div', { class: 'svy-tl-i' }, el('b', { text: svyHm(m.at) }), el('span', { text: m.text.replace(/\*/g, '').replace(/\n+/g, ' · ') })); })) : el('div', { class: 'empty2', text: 'Nada enviado ainda.' })));
+}
+/** lista de volumes já cadastrados: toca e abre; na condição tira as fotos MIP; na operação marca início e fim e fotografa carregando */
+function svyVolList(o, E, F) {
+  var V = o.vols || [], evs = svyVolEv(o);
+  var wrap = el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Volumes' }), el('span', { class: 'sub', text: V.length + ' cadastrados' }), el('div', { class: 'spacer' }),
+    E || svyIsGestor() ? el('button', { class: 'btn sm', on: { click: function () { svyVolPaste(o); } } }, ic('copy'), document.createTextNode(' Colar lista')) : null));
+  var body = el('div', { class: 'svy-vl' }); add(wrap, body);
+  if (!V.length) { add(body, el('div', { class: 'empty2', text: 'Nenhum volume cadastrado. Cole a lista (ID, S/N, NF) ou crie na aba Volumes e fotos.' })); return wrap; }
+  V.forEach(function (v) {
+    var cf = (o.fotos || []).filter(function (p) { return p.vol === v.id && p.fase !== 'op'; }), of_ = (o.fotos || []).filter(function (p) { return p.vol === v.id && p.fase === 'op'; });
+    var run = (o.sof || []).filter(function (r) { return r.vol === v.id && r.s0 === evs && !r.b; })[0], sent = (o.msgs || []).some(function (m) { return m.k === 'volcond' && m.vol === v.id; });
+    var st = F === 'cc' ? (sent ? ['ok', 'condição enviada'] : cf.length ? ['warn', cf.length + ' foto(s)'] : ['', 'pendente']) : (v.fim ? ['ok', svyOpWord(o).toLowerCase() + ' ' + svyHm(v.ini) + '–' + svyHm(v.fim)] : run ? ['run', 'em andamento desde ' + svyHm(run.a)] : ['', 'aguardando']);
+    var isOn = SVY.tv === v.id;
+    var row = el('div', { class: 'svy-vli' + (isOn ? ' on' : '') + (st[0] ? ' ' + st[0] : '') },
+      el('button', { class: 'svy-vlh', on: { click: function () { SVY.tv = isOn ? null : v.id; renderSvy(); } } }, el('b', { text: v.vol || '—' }), el('div', { style: 'flex:1;min-width:0;text-align:left' }, el('div', { class: 'svy-vln', text: [v.ident ? 'ID ' + v.ident : '', v.sn ? 'S/N ' + v.sn : '', v.tipo && v.tipo !== 'Volume' ? v.tipo : ''].filter(Boolean).join(' · ') || 'sem identificação' }), el('div', { class: 'sub', text: st[1] + (v.nf ? ' · NF ' + v.nf : '') })),
+        F === 'op' && E && !v.fim ? el('span', { class: 'btn sm ' + (run ? 'primary' : ''), text: run ? 'Fim' : 'Início', on: { click: function (e) { e.stopPropagation(); svyVolOp(o, v, !!run); } } }) : null,
+        el('span', { class: 'svy-chev', text: isOn ? '▾' : '▸' })));
+    if (isOn) add(row, F === 'cc' ? svyVolCond(o, v, E, cf) : svyVolOpPanel(o, v, E, of_, run));
+    add(body, row);
+  });
+  return wrap;
+}
+function svyThumbs(ids) { var th = el('div', { class: 'svy-sh-th' }); ids.slice(-3).forEach(function (p) { var im = el('img', { alt: '' }); svyIdbGet(p.id).then(function (d) { if (d) im.src = d; }); add(th, im); }); return th; }
+function svyShootF(o, v, cap, enq, fase) { svyShoot(o, v, cap, enq, fase); }
+function svyVolCond(o, v, E, cf) {
+  var shots = el('div', { class: 'svy-shots' });
+  svyMipSet(o, v).filter(function (sx) { return !/lashing|peação/i.test(sx[0]); }).forEach(function (sx) { var ps = cf.filter(function (p) { return brNorm(p.cap) === brNorm(sx[0]); });
+    add(shots, el('button', { class: 'svy-shot' + (ps.length ? ' ok' : ''), disabled: !E, on: { click: function () { svyShootF(o, v, sx[0], sx[1], 'cc'); } } }, ps.length ? svyThumbs(ps) : el('div', { class: 'svy-sh-ic' }, ic('camera')), el('b', { text: sx[0] }), el('span', { text: ps.length ? ps.length + ' foto' + (ps.length > 1 ? 's' : '') : 'tocar' }))); });
+  var rem = el('textarea', { class: 'in', rows: 2, placeholder: 'condição: uma por linha (vazio = sem avarias aparentes)', disabled: !E }); rem.value = String(v.dano || '').split(/;\s*/).filter(Boolean).join('\n');
+  var save = function () { v.dano = rem.value.split('\n').map(trim).filter(Boolean).join('; '); svySave(); };
+  rem.addEventListener('change', save);
+  var chips = E ? el('div', { class: 'svy-quick' }, SVY_REM.map(function (t) { return el('button', { type: 'button', class: 'btn sm', text: t, on: { click: function () { rem.value = (trim(rem.value) ? trim(rem.value) + '\n' : '') + t; save(); } } }); })) : null;
+  var V = o.vols || [], nxt = V[V.indexOf(v) + 1];
+  var send = function () { save(); var R = String(v.dano || '').split(/;\s*/).filter(Boolean); var txt = svyVolHead(v) + '\n\n' + (R.length ? 'Condição:\n' + R.map(function (r) { return '- ' + r; }).join('\n') : 'Sem avarias aparentes.');
+    o.msgs = o.msgs || []; o.msgs.push({ k: 'volcond', t: cw0(o) + ' · volume ' + v.vol, vol: v.id, text: txt, at: svyNow(), by: svyMe() }); v.pre = svyNow(); if (o.st === 'prevista') o.st = 'iniciada';
+    SVY.tv = nxt ? nxt.id : null; svySave(); svyShare(o, txt, cf.map(function (p) { return p.id; })); setTimeout(renderSvy, 60); };
+  return el('div', { class: 'svy-vlb' }, el('div', { class: 'svy-vf' }, svyVin(o, v, 'ident', 'ID', E), svyVin(o, v, 'sn', 'S/N', E), svyVin(o, v, 'nf', 'NF', E)), shots, el('label', { class: 'lu-lbl', text: 'Condição' }), chips, rem,
+    E ? el('div', { class: 'svy-vact' }, el('button', { class: 'btn primary', on: { click: send } }, ic('send'), document.createTextNode(' Enviar volume ' + (v.vol || '') + ' ao grupo')), nxt ? el('span', { class: 'sub', style: 'align-self:center', text: 'depois abre o ' + nxt.vol }) : null) : null);
+}
+function cw0(o) { return svyCondWord(o); }
+function svyVin(o, v, k, l, E) { var e = el('input', { class: 'in', value: v[k] || '', disabled: !E }); e.addEventListener('change', function () { v[k] = trim(e.value); svySave(); }); return el('div', { class: 'f' }, el('label', { text: l }), e); }
+function svyVolOpPanel(o, v, E, of_, run) {
+  var slots = [[svyOpWord(o) + ' – içamento / movimentação', 'Geral'], ['Volume posicionado', 'Geral'], ['Peação / amarração', 'Detalhe']];
+  var shots = el('div', { class: 'svy-shots' });
+  slots.forEach(function (sx) { var ps = of_.filter(function (p) { return brNorm(p.cap) === brNorm(sx[0]); });
+    add(shots, el('button', { class: 'svy-shot' + (ps.length ? ' ok' : ''), disabled: !E, on: { click: function () { svyShootF(o, v, sx[0], sx[1], 'op'); } } }, ps.length ? svyThumbs(ps) : el('div', { class: 'svy-sh-ic' }, ic('camera')), el('b', { text: sx[0] }), el('span', { text: ps.length ? ps.length + ' foto' + (ps.length > 1 ? 's' : '') : 'tocar' }))); });
+  return el('div', { class: 'svy-vlb' }, shots, E ? el('div', { class: 'svy-vact' },
+    !run && !v.fim ? el('button', { class: 'btn primary', on: { click: function () { svyVolOp(o, v, false); } } }, ic('play'), document.createTextNode(' Início do ' + svyOpWord(o).toLowerCase())) : null,
+    run ? el('button', { class: 'btn primary', on: { click: function () { svyVolOp(o, v, true); } } }, ic('check'), document.createTextNode(' Fim · enviar com as fotos')) : null,
+    v.fim ? el('button', { class: 'btn', on: { click: function () { svyShare(o, svyVolHead(v) + '\n\n' + svyOpWord(o) + ' finalizado às ' + svyHm(v.fim) + '.', of_.map(function (p) { return p.id; })); } } }, ic('send'), document.createTextNode(' Reenviar com as fotos')) : null) : null);
+}
+
 // ---------------------------------------------------------------- Diário do campo: cada passo é uma mensagem curta com horário e local, como nos grupos, e já vira linha do SOF
 var SVY_PAR = ['chuva', 'vento', 'refeição dos colaboradores', 'troca de turno', 'aguardando material', 'aguardando linha de eixo / carreta', 'aguardando pessoal do terminal', 'pane no equipamento', 'condição de iluminação'];
 var SVY_PAR_EV = { 'chuva': 'Paralisado por chuva', 'vento': 'Paralisado por vento', 'refeição dos colaboradores': 'Refeição dos colaboradores', 'troca de turno': 'Troca de turno', 'aguardando material': 'Aguardando material', 'aguardando linha de eixo / carreta': 'Aguardando chegada da carreta / linha de eixo', 'aguardando pessoal do terminal': 'Aguardando pessoal do terminal', 'condição de iluminação': 'Paralisado por condição de iluminação' };
@@ -14055,11 +14196,14 @@ var SVY_LOG = [
   { k: 'aguard', t: 'Aguardando liberação', ic: 'timer', onde: function () { return 'na portaria'; }, chips: ['aguardando autorização por e-mail', 'aguardando o responsável para acompanhar até a área', 'aguardando integração de segurança'], txt: function (h, x) { return h + ' – Aguardando liberação de acesso ' + x.onde + (x.obs ? ', ' + x.obs : '') + '.'; }, ev: 'Aguardando liberação de acesso', per: true },
   { k: 'lib', t: 'Acesso liberado', ic: 'check', txt: function (h, x) { return 'Acesso liberado às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, ev: 'Acesso liberado', closes: /^Aguardando (liberação|responsável)/ },
   { k: 'dds', t: 'DDS', ic: 'users', chips: ['com a equipe da transportadora', 'com a equipe do terminal', 'com a equipe de içamento'], txt: function (h, x, o) { return svyOpenRow(o, /DDS/) ? 'DDS finalizado às ' + h + '.' + (x.obs ? ' ' + x.obs : '') : 'Iniciado o DDS às ' + h + (x.obs ? ', ' + x.obs : '') + '.'; }, ev: 'Reunião de segurança (DDS)', per: true, toggle: /DDS/ },
-  { k: 'ini', t: 'Início da operação', ic: 'play', txt: function (h, x) { return 'Operação iniciada às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, ev: 'Início da operação' },
+  { k: 'noloc', t: 'No local da operação', txt: function (h, x) { return 'Já estamos no local da operação' + (x.onde ? ' (' + x.onde + ')' : '') + ', às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, onde: function (o) { return o.local || ''; }, ev: 'Chegada do inspetor ao local', closes: /^Aguardando (liberação|responsável)/ },
+  { k: 'cc', t: 'Inspeção da carga', txt: function (h, x, o) { var w = svyCondWord(o); return svyOpenRow(o, /^Inspeção da carga$/) ? w + ' finalizado às ' + h + '.' + (x.obs ? ' ' + x.obs : '') : 'Início do ' + w.toLowerCase() + ' às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, ev: 'Inspeção da carga', per: true, toggle: /^Inspeção da carga$/ },
+  { k: 'espera', t: 'Aguardando', chips: ['aguardando a chegada do caminhão', 'aguardando a linha de eixo', 'aguardando o guindaste', 'aguardando a liberação do terminal', 'aguardando a equipe de içamento'], need: true, txt: function (h, x) { return h + ' – ' + x.obs.charAt(0).toUpperCase() + x.obs.slice(1) + ' para início ' + 'da operação.'; }, ev: function (o, x) { return /caminh|linha de eixo|carreta/i.test(x.obs) ? 'Aguardando chegada da carreta / linha de eixo' : /terminal/i.test(x.obs) ? 'Aguardando pessoal do terminal' : 'Aguardando material'; }, comp: function (x) { return /caminh|linha de eixo|carreta|terminal/i.test(x.obs) ? '' : x.obs; }, per: true },
+  { k: 'ini', t: 'Início da operação', ic: 'play', txt: function (h, x, o) { return 'Início da operação de ' + svyOpWord(o).toLowerCase() + ' às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, ev: 'Início da operação', closes: /^(Aguardando|Inspeção da carga$)/ },
   { k: 'upd', t: 'Atualização', ic: 'clock', onde: function () { return ''; }, chips: SVY_UPD, need: true, txt: function (h, x) { return h + ' – ' + (x.obs || 'Operação segue normalmente.') + (x.onde ? ' (' + x.onde + ')' : ''); } },
   { k: 'par', t: 'Paralisação', ic: 'pause', chips: SVY_PAR, need: true, txt: function (h, x) { var m = x.obs, P = { 'chuva': 'da chuva', 'vento': 'do vento', 'refeição dos colaboradores': 'da refeição dos colaboradores', 'troca de turno': 'da troca de turno', 'pane no equipamento': 'de pane no equipamento', 'condição de iluminação': 'da condição de iluminação' }; return 'Operação paralisada às ' + h + (/^aguardando/i.test(m) ? ', ' + m : P[m] ? ' por conta ' + P[m] : ' – ' + m) + '.'; }, ev: function (o, x) { return SVY_PAR_EV[brNorm(x.obs) === brNorm('chuva') ? 'chuva' : x.obs] || 'Operação paralisada'; }, comp: function (x) { return SVY_PAR_EV[x.obs] ? '' : x.obs; }, per: true },
   { k: 'ret', t: 'Retorno', ic: 'play', txt: function (h, x) { return 'Operação retomada às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, closes: /^(Paralisado|Refeição|Troca de turno|Aguardando|Pane|Operação paralisada)/ },
-  { k: 'fim', t: 'Término', ic: 'flag', txt: function (h, x) { return 'Operação finalizada às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, ev: 'Operação concluída', closes: /./ },
+  { k: 'fim', t: 'Término', ic: 'flag', txt: function (h, x, o) { return 'Operação de ' + svyOpWord(o).toLowerCase() + ' finalizada às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, ev: 'Operação concluída', closes: /./ },
   { k: 'sai', t: 'Saída do local', ic: 'logout', txt: function (h, x) { return 'Equipe deixando o local às ' + h + '.' + (x.obs ? ' ' + x.obs : ''); }, ev: 'Saída do inspetor do local' }
 ];
 function svyGreetAt(h) { var n = parseInt(String(h || '').slice(0, 2), 10); if (isNaN(n)) return svyGreet(); return n < 12 ? 'Bom dia' : n < 18 ? 'Boa tarde' : 'Boa noite'; }
@@ -14184,13 +14328,13 @@ function svyMipSet(o, v) {
   return L;
 }
 var SVY_SHOT = null;
-function svyShoot(o, v, cap, enq) {
+function svyShoot(o, v, cap, enq, fase) {
   if (!SVY_SHOT) { SVY_SHOT = el('input', { type: 'file', accept: 'image/*', capture: 'environment', multiple: true, style: 'display:none' }); document.body.appendChild(SVY_SHOT); }
   SVY_SHOT.value = ''; SVY_SHOT.onchange = function () {
     var files = [].slice.call(SVY_SHOT.files || []); if (!files.length) return; busy(true, 'carimbando ' + files.length + ' foto(s)…'); var vert = 0;
     files.reduce(function (p, f) { return p.then(function () { var at = svyNow();
-      return svyStamp(f, [at + '  ·  ' + o.num + '  ·  ' + svyPlace(o), ['Pré-inspeção', v ? 'Vol. ' + (v.vol || '') + (v.sn ? ' · S/N ' + v.sn : '') : '', v && v.cont ? 'Cont. ' + v.cont : '', v && v.lacre ? 'Lacre ' + v.lacre : '', enq].filter(Boolean).join('  ·  '), cap]).then(function (r) {
-        if (!r) return; var id = 'f' + svyId(); if (r.portrait) vert++; o.fotos = o.fotos || []; o.fotos.push({ id: id, grp: /lashing|amarra|peação/i.test(cap) ? 'Lashing' : 'Pré-inspeção', vol: v ? v.id : '', enq: enq, cap: cap, lacre: v && v.lacre || '', cont: v && v.cont || '', at: at, by: svyMe(), portrait: r.portrait, inc: true }); return svyIdbPut(id, r.data); }); }); }, Promise.resolve())
+      return svyStamp(f, [at + '  ·  ' + o.num + '  ·  ' + svyPlace(o), [fase === 'op' ? svyOpWord(o) : 'Pré-inspeção', v ? 'Vol. ' + (v.vol || '') + (v.sn ? ' · S/N ' + v.sn : '') : '', v && v.cont ? 'Cont. ' + v.cont : '', v && v.lacre ? 'Lacre ' + v.lacre : '', enq].filter(Boolean).join('  ·  '), cap]).then(function (r) {
+        if (!r) return; var id = 'f' + svyId(); if (r.portrait) vert++; o.fotos = o.fotos || []; o.fotos.push({ id: id, fase: fase || '', grp: /lashing|amarra|peação/i.test(cap) ? 'Lashing' : fase === 'op' ? 'Operação' : 'Pré-inspeção', vol: v ? v.id : '', enq: enq, cap: cap, lacre: v && v.lacre || '', cont: v && v.cont || '', at: at, by: svyMe(), portrait: r.portrait, inc: true }); return svyIdbPut(id, r.data); }); }); }, Promise.resolve())
       .then(function () { busy(false); if (o.st === 'prevista') o.st = 'iniciada'; svySave(); renderSvy(); toast(vert ? 'Foto na vertical: o MIP pede o celular deitado (4:3). Se puder, tire de novo.' : files.length + ' foto(s) no volume ' + (v ? v.vol : ''), !!vert); });
   };
   SVY_SHOT.click();
@@ -14439,14 +14583,14 @@ function svyTasks(mine) {
     // gestão
     if (!(o.equipe || []).length && o.st === 'prevista') push(o, 'ges', 'Designar a equipe', ini, function () { svyOsDlg(o); }, 'g');
     if (!(o.docs || []).length && o.st !== 'concluida') push(o, 'ges', 'Anexar os documentos da operação', ini, function () { svyOpen(o.id, 'docs'); }, 'g');
-    if (o.st === 'prevista' && ini !== null && ini < now) push(o, 'ges', 'Operação não iniciada no horário previsto', ini, function () { svyOpen(o.id, 'chk'); }, 'g');
+    if (o.st === 'prevista' && ini !== null && ini < now) push(o, 'ges', 'Operação não iniciada no horário previsto', ini, function () { svyOpen(o.id, 'cmp'); }, 'g');
     // operacional
-    if (o.st === 'prevista' && (o.equipe || []).length) push(o, 'ops', 'Iniciar a operação (chegada ao local)', ini, function () { svyOpen(o.id, 'chk'); }, 'i');
+    if (o.st === 'prevista' && (o.equipe || []).length) push(o, 'ops', 'Iniciar a operação (chegada ao local)', ini, function () { svyOpen(o.id, 'cmp'); }, 'i');
     if (o.st === 'iniciada') {
       (o.sof || []).filter(function (r) { return r.per && !r.b; }).forEach(function (r) { push(o, 'ops', 'Encerrar no SOF: ' + r.ev, dmyMs(r.a) + 4 * 36e5, function () { svyOpen(o.id, 'sof'); }, 'i'); });
       var lp = o.lastPer ? o.lastPer - new Date().getTimezoneOffset() * 6e4 : (dmyMs(((o.sof || [])[0] || {}).a || '') || null); if (lp !== null) push(o, 'ops', 'Enviar o fechamento de período (6 h) no grupo', lp + 6 * 36e5, function () { SVY.grpFocus = { k: 'periodo' }; svyOpen(o.id, 'grp'); }, 'i');
       var ag = svyLogAge(o); if (svyLogDone(o, 'ini') && !svyLogDone(o, 'fim')) { var lm = (o.msgs || []).slice(-1)[0]; push(o, 'ops', 'Mandar a atualização da hora no grupo', lm ? dmyMs(lm.at) + 60 * 6e4 : null, function () { svyOpen(o.id, 'grp'); setTimeout(function () { svyLogDlg(o, 'upd'); }, 300); }, 'i'); }
-      var nx = svyItems(o).filter(function (x) { return !(o.chk || {})[x.key]; }).slice(0, 2); nx.forEach(function (x) { push(o, 'ops', x.t, null, function () { svyOpen(o.id, 'chk'); }, 'i'); });
+      var nx = svyItems(o).filter(function (x) { return !(o.chk || {})[x.key]; }).slice(0, 2); nx.forEach(function (x) { push(o, 'ops', x.t, null, function () { svyOpen(o.id, 'cmp'); }, 'i'); });
     }
     // documental
     if (o.rel === 'fechar') push(o, 'doc', 'Fechar e emitir o relatório', dmyMs(o.fimCampo || '') !== null ? dmyMs(o.fimCampo) + 48 * 36e5 : null, function () { svyOpenDoc(o.id); }, 'd');
@@ -14486,7 +14630,7 @@ function svyHome(root) {
   if (!any) add(col, el('div', { class: 'card empty2', text: 'Nada pendente. Bom trabalho.' }));
   var now = Date.now() - new Date().getTimezoneOffset() * 6e4, nxt = L.filter(function (o) { var d = dmyMs(String(o.inicio || '').slice(0, 16)); return o.st === 'prevista' && d !== null && d < now + 48 * 36e5; });
   add(side, el('div', { class: 'panel2' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Próximas 48 horas' }), el('span', { class: 'sub', text: nxt.length ? nxt.length + ' operação(ões)' : '' })),
-    el('div', { class: 'panel2-b' }, nxt.length ? nxt.map(function (o) { return el('div', { class: 'list-row click', style: 'cursor:pointer', on: { click: function () { svyOpen(o.id, 'chk'); } } }, el('b', { text: o.cliente + ' · ' + (o.navio && !/^none$/i.test(o.navio) ? 'M/V ' + o.navio : o.local) }), el('div', { class: 'sub', text: (o.inicio || '') + ' · ' + (o.equipe || []).join(', ') })); }) : el('div', { class: 'sub', text: 'Nenhuma operação começando.' }))));
+    el('div', { class: 'panel2-b' }, nxt.length ? nxt.map(function (o) { return el('div', { class: 'list-row click', style: 'cursor:pointer', on: { click: function () { svyOpen(o.id, 'cmp'); } } }, el('b', { text: o.cliente + ' · ' + (o.navio && !/^none$/i.test(o.navio) ? 'M/V ' + o.navio : o.local) }), el('div', { class: 'sub', text: (o.inicio || '') + ' · ' + (o.equipe || []).join(', ') })); }) : el('div', { class: 'sub', text: 'Nenhuma operação começando.' }))));
   var av = svyBell();
   add(side, el('div', { class: 'panel2' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Avisos' })), el('div', { class: 'panel2-b' }, av.length ? av.slice(0, 8).map(bellRow) : el('div', { class: 'sub', text: 'Nenhum aviso.' }))));
   add(root, el('div', { class: 'grid-main' }, col, side));
@@ -14496,7 +14640,7 @@ function svyBell() {
   if (!SVY.d) return []; var out = [], me = S.user, pp = svyPapel(), g = svyIsGestor();
   svyD().os.forEach(function (o) {
     var place = o.cliente + ' · ' + (o.navio && !/^none$/i.test(o.navio) ? 'M/V ' + o.navio : o.local);
-    if (svyIsMine(o) && !o.seen[me] && o.st !== 'concluida') out.push({ sev: 2, t: 'Nova operação para você', d: place + ' · ' + (o.inicio || ''), go: function () { svyOpen(o.id, 'chk'); } });
+    if (svyIsMine(o) && !o.seen[me] && o.st !== 'concluida') out.push({ sev: 2, t: 'Nova operação para você', d: place + ' · ' + (o.inicio || ''), go: function () { svyOpen(o.id, 'cmp'); } });
     if ((pp === 'documental' || g) && o.rel === 'fechar' && !o.seen[me]) out.push({ sev: 2, t: 'Campo concluído: relatório para fechar', d: place + (o.fimPor ? ' · por ' + o.fimPor : ''), go: function () { svyOpenDoc(o.id); } });
     if (g && o.rel === 'emitido' && !o.seen[me]) out.push({ sev: 1, t: 'Relatório emitido', d: place + (o.emitidoPor ? ' · por ' + o.emitidoPor : ''), go: function () { svyOpenDoc(o.id); } });
   });
@@ -14546,6 +14690,14 @@ function svyDemo() {
   svyNew({ cliente: 'TSEA', navio: 'INDUSTRIAL DIAMOND', local: 'SEPETIBA TECON', cidade: 'ITAGUAÍ', uf: 'RJ', grupo: 'BP TSEA | LS | INDUSTRIAL DIAMOND', st: 'iniciada', escopo: 'LOADING ONTO TRUCK - BP', qtd: '02 TRANSFORMADORES', expimp: 'TSEA / REPSOL + CLECO', origdest: 'BRASIL / ESTADOS UNIDOS', snpo: 'A24165 + A25069', bl: 'N/A / N/A', request: 'DANILO POSSETI - WHATSAPP - 10/12/2026 - 10:16', obs: 'REGISTRAR O HORÁRIO DE COLETA DOS TRANSFORMADORES NA ÁREA EP ATÉ A CHEGADA NO COSTADO E INFORMAR NO GRUPO. A TRANSPORTADORA SERÁ A TRANZIRAN.', equipe: ['Marcelo Nascimento'] });
   svyNew({ cliente: 'TSEA', navio: 'NONE', local: 'ELTEX - AV. VEREADOR ALFREDO NEVES, 1356', cidade: 'SANTOS', uf: 'SP', grupo: 'TSEA | STUFFING | ELTEX', inicio: t0 + ' 09:00', st: 'prevista', escopo: 'STUFFING - TSEA', qtd: '09 CNTRS (70 REGULADORES)', expimp: 'TSEA / N/A', origdest: 'BRASIL / ESTADOS UNIDOS', snpo: 'N/A / N/A', bl: 'N/A / N/A', request: 'LEONE HENRIQUE - EMAIL - 14/12/2026 - 19:30', equipe: ['Rafael Moreira'] });
   svyNew({ cliente: 'TSEA', navio: 'NONE', local: 'TORA', cidade: 'BETIM', uf: 'MG', grupo: 'TSEA | TORA | BETIM', inicio: t0 + ' - AGUARDAR CONFIRMAÇÃO DO CLIENTE', st: 'prevista', escopo: 'LOADING ONTO TRUCK - TSEA', qtd: '07 VOLUMES', expimp: 'POWER ASSET / TSEA', origdest: 'ESTADOS UNIDOS / BRASIL', snpo: 'N/A / 1001170', bl: 'SSE26050489 / N/A', request: 'NÍVINE LEMONY - EMAIL - 27/11/2026 - 14:49', equipe: ['Vinicius Turra'] });
+  var hc = svyNew({ cliente: 'HITACHI', navio: 'NONE', local: 'HITACHI – AV. MONTEIRO LOBATO, 3411', cidade: 'GUARULHOS', uf: 'SP', grupo: 'BP | CC | HITACHI', inicio: t0 + ' 14:30', st: 'iniciada', escopo: 'CARGO CONDITION + LOADING ONTO TRUCK', qtd: '09 VOLUMES', expimp: 'HITACHI / N/A', origdest: 'GUARULHOS / N/A', snpo: 'N/A / N/A', bl: 'N/A / N/A', request: 'EDNALVO JIVES - WHATSAPP - ' + dd(-1) + ' - 13:46', obs: 'CARGO CONDITION E CARREGAMENTO DE 34 ACESSÓRIOS. REGISTRAR NF POR VEÍCULO. VOLUMES COM SIMBOLOGIA DE NÃO EMPILHAR: REGISTRAR E INFORMAR.', equipe: ['João Bispo'] });
+  hc.vols = [['18', '241291'], ['16', '241291'], ['15', '241291'], ['17', '241291'], ['12', '241291'], ['13', '241293'], ['14', '241293'], ['19', '241293'], ['20', '241293']].map(function (x, i) { return { id: svyId(), vol: pad2(i + 1) + '/09', tipo: 'Wooden Box', ident: x[0], sn: '11001-T1', nf: x[1], dano: '' }; });
+  hc.sof = [{ id: svyId(), s0: 'Chegada do inspetor ao local', ev: 'Chegada do inspetor ao local', comp: 'portaria', a: t0 + ' 15:04', b: '', per: false, cat: 'ev', en: 'Arrival of Portside surveyor at the site' },
+    { id: svyId(), s0: 'Aguardando liberação de acesso', ev: 'Aguardando liberação de acesso', comp: 'aguardando o responsável para acompanhar até a área', a: t0 + ' 15:05', b: t0 + ' 15:30', per: true, cat: 'shore', en: 'Awaiting access clearance' }];
+  hc.msgs = [{ k: 'log:pres', t: 'Me faço presente', at: t0 + ' 15:04', by: 'João Bispo', text: 'Boa tarde a todos!\n\nNos fazemos presentes na portaria, às 15:04.' },
+    { k: 'log:aguard', t: 'Aguardando liberação', at: t0 + ' 15:21', by: 'João Bispo', text: '15:21 – Aguardando liberação de acesso, aguardando o responsável para acompanhar até a área.' },
+    { k: 'log:lib', t: 'Acesso liberado', at: t0 + ' 15:30', by: 'João Bispo', text: 'Acesso liberado às 15:30.' },
+    { k: 'log:noloc', t: 'No local da operação', at: t0 + ' 15:35', by: 'João Bispo', text: 'Já estamos no local da operação, às 15:35.' }];
   var hi = svyNew({ cliente: 'HITACHI', navio: 'NONE', local: 'HITACHI – AV. MONTEIRO LOBATO, 3411', cidade: 'GUARULHOS', uf: 'SP', grupo: 'BP | CC | HITACHI', inicio: dd(-4) + ' 14:30', st: 'concluida', escopo: 'CARGO CONDITION + LOADING ONTO TRUCK', qtd: '09 VOLUMES', expimp: 'HITACHI / N/A', origdest: 'GUARULHOS / N/A', snpo: 'N/A / N/A', bl: 'N/A / N/A', request: 'EDNALVO JIVES - WHATSAPP - ' + dd(-5) + ' - 13:46', obs: 'Registrar NF por veículo. Volumes com simbologia de não empilhar: registrar e informar.', equipe: ['Marcelo Nascimento'] });
   hi.rel = 'fechar'; hi.fimCampo = dd(-4) + ' 20:34'; hi.fimPor = 'Marcelo Nascimento';
   hi.sof = [{ id: svyId(), ev: 'Aguardando liberação de acesso', comp: 'à área operacional', a: dd(-4) + ' 15:00', b: dd(-4) + ' 15:50', per: true, cat: 'shore', en: 'Awaiting access clearance' },
@@ -14565,6 +14717,24 @@ function svyDemo() {
 .svy-chk td{vertical-align:middle}.svy-chk tr.svy-ok td{background:color-mix(in srgb,var(--ok) 7%,var(--surface))}.svy-chk tr.svy-na td{opacity:.6}
 .svy-act{text-align:right;white-space:nowrap}.svy-act>*{margin-left:6px;vertical-align:middle}
 .svy-msg{white-space:pre-wrap;font:13.5px/1.5 var(--font);background:color-mix(in srgb,#1fa855 7%,var(--surface));border:1px solid color-mix(in srgb,#1fa855 30%,var(--line));border-radius:12px 12px 12px 3px;padding:12px 14px;margin:0;max-height:420px;overflow:auto}
+.svy-cf{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.svy-cf button{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:9px 8px;display:flex;align-items:center;gap:8px;cursor:pointer;font:600 13px var(--font);color:var(--muted);text-align:left;min-width:0}
+.svy-cf button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.svy-cf i{font-style:normal;flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);font-size:12px;font-weight:800}
+.svy-cf button.done i{background:var(--ok);color:#fff}.svy-cf button.on{border-color:var(--accent);color:var(--ink);box-shadow:0 0 0 3px var(--focus)}.svy-cf button.on i{background:var(--accent);color:#fff}
+.svy-run{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}.svy-run-i{display:flex;align-items:center;gap:10px;border:1px solid color-mix(in srgb,#1fa855 45%,var(--line));background:color-mix(in srgb,#1fa855 7%,var(--surface));border-radius:12px;padding:8px 10px}
+.svy-dot{width:10px;height:10px;border-radius:50%;background:#1fa855;flex:none;animation:svyp 1.4s infinite}@keyframes svyp{50%{opacity:.3}}
+.svy-cs{margin-bottom:12px}.svy-ces{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.svy-ce{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-height:68px}
+.svy-ce b{font-size:14px}.svy-ce span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.svy-ce.per{border-style:dashed}
+.svy-ce.ok{background:color-mix(in srgb,var(--ok) 7%,var(--surface));border:1px solid color-mix(in srgb,var(--ok) 45%,var(--line))}.svy-ce.ok span{color:var(--ok);font-weight:700}
+.svy-ce.run{border:2px solid #1fa855;background:color-mix(in srgb,#1fa855 9%,var(--surface))}.svy-ce.run span{color:#128c4a;font-weight:700}
+.svy-vl{display:flex;flex-direction:column;gap:6px}.svy-vli{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.svy-vli.ok{border-left:4px solid var(--ok)}.svy-vli.warn{border-left:4px solid var(--warn)}.svy-vli.run{border-left:4px solid #1fa855}.svy-vli.on{box-shadow:0 0 0 3px var(--focus);border-color:var(--accent)}
+.svy-vlh{width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;background:none;border:0;cursor:pointer;font:inherit;color:inherit}.svy-vlh>b{font:800 16px var(--font);min-width:54px;text-align:left}
+.svy-vln{font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.svy-chev{color:var(--muted)}
+.svy-vlb{padding:4px 12px 12px;border-top:1px solid var(--line)}.svy-vlb .svy-vf{margin:10px 0;display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px}.svy-vlb .svy-vf .f{min-width:0}.svy-vlb .svy-shots{margin-bottom:10px}
+.svy-tl{display:flex;flex-direction:column;gap:6px}.svy-tl-i{display:flex;gap:10px;font-size:13px}.svy-tl-i b{font-variant-numeric:tabular-nums;color:#128c4a;flex:none}.svy-tl-i span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){.svy-cf{grid-template-columns:repeat(2,1fr)}.svy-ces{grid-template-columns:repeat(2,1fr)}}
 .svy-lgp{margin-bottom:12px}.svy-lgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 .svy-lg{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:62px}
 .svy-lg b{font-size:13.5px}.svy-lg span{font:700 15px var(--font);color:var(--muted);font-variant-numeric:tabular-nums}
