@@ -4471,7 +4471,7 @@ function sideActive() {
   var v = S.view;
   if (v === 'lineup') return LU.tab === 'pi' ? 'pi' : 'lu';
   if (v === 'prog') return PG.tab === 'prat' ? 'prat' : 'prog';
-  if (v === 'svy') return SVY.os ? (SVY.tab === 'doc' ? 'svydoc' : 'svyops') : ({ painel: 'svyhome', prog: 'svyprog', ops: 'svyops', doc: 'svydoc', fin: 'svyfin-' + (SVY.ft || 'geral'), equipe: 'svyeq', coord: 'svycoord', contas: 'svycontas', clientes: 'svycli', audit: 'svyaud' }[SVY.tab] || 'svyhome');
+  if (v === 'svy') return SVY.os ? (SVY.tab === 'doc' ? 'svydoc' : 'svyops') : ({ painel: 'svyhome', prog: 'svyprog', ops: 'svyops', doc: 'svydoc', fin: 'svyfin-' + (SVY.ft || 'geral'), equipe: 'svyeq', coord: 'svycoord', scen: 'svyscen', contas: 'svycontas', clientes: 'svycli', audit: 'svyaud' }[SVY.tab] || 'svyhome');
   if (v === 'fin') return (FIN.tab || 'calls') === 'calls' ? 'fcalls' : FIN.tab;
   if (v === 'editor') return S.edMode === 'doc' ? 'docs' : 'calls';
   if (v === 'ops') return 'calls';
@@ -13482,6 +13482,7 @@ function renderSvy() {
   SVY.os = null;
   if (SVY.tab === 'painel') return svyHome(root);
   if (SVY.tab === 'fin') return svyFin(root);
+  if (SVY.tab === 'scen' && window.DEMO) return svyScenPage(root);
   if (SVY.tab === 'equipe') return svyEquipe(root);
   if (SVY.tab === 'coord') return svyIsGestor() ? svyCoord(root) : svyOpsList(root);
   if (SVY.tab === 'contas') return svyContas(root);
@@ -15038,7 +15039,7 @@ function svyPdf(o) {
 function svySections() {
   var g = svyIsGestor(), d = svyIsDoc(), pp = svyPapel();
   return [
-    { k: 'main', items: [{ id: 'svyhome', t: 'Minhas pendências', ic: 'check', go: { svy: 'painel' }, badge: function () { return svyTasks(true).filter(function (x) { return x.s === 'late'; }).length; }, bad: true }] },
+    { k: 'main', items: [{ id: 'svyhome', t: 'Minhas pendências', ic: 'check', go: { svy: 'painel' }, badge: function () { return svyTasks(true).filter(function (x) { return x.s === 'late'; }).length; }, bad: true }].concat(window.DEMO ? [{ id: 'svyscen', t: 'Cenários de demonstração', ic: 'eye', go: { svy: 'scen' } }] : []) },
     g ? { k: 'ges', h: 'Gestão', items: [{ id: 'svyprog', t: 'Programação', ic: 'list', go: { svy: 'prog' }, badge: function () { return svyCount('prev'); } }, { id: 'svycoord', t: 'Alocação de equipe', ic: 'users', go: { svy: 'coord' }, badge: function () { return svyCoAlerts().filter(function (a) { return a.sev >= 3; }).length; }, bad: true }] } : null,
     pp !== 'documental' || g ? { k: 'op', h: 'Operacional', items: [{ id: 'svyops', t: g ? 'Operações' : 'Minhas operações', ic: 'clipboard', go: { svy: 'ops' }, badge: function () { return svyCount('and'); } }] } : null,
     pp !== 'leitura' ? { k: 'cont', h: 'Prestação de contas', items: [{ id: 'svycontas', t: 'Minhas contas', ic: 'dollar', go: { svy: 'contas' }, badge: function () { var me = svyMe(); return svyMyOps().filter(function (o) { var f = svyFechR(o, me).st; return (f === 'aberto' || f === 'ajuste') && (svyAdiant(o, me).length || svyGastos(o, me).length); }).length; } }] } : null,
@@ -15912,6 +15913,57 @@ function svyTCampoQuick(pane, o) {
   var M = (o.msgs || []).slice(-8).reverse();
   if (M.length) add(pane, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Registros de hoje' }), el('span', { class: 'sub', text: (o.msgs || []).length + ' · toque para copiar' })), el('div', { class: 'svy-tl' }, M.map(function (m) { return el('button', { class: 'svy-tl-i svy-tl-b', on: { click: function () { svyCopy(m.text); } } }, el('b', { text: svyHm(m.at) }), el('span', { text: m.text.replace(/\*/g, '').replace(/^\d{2}:\d{2}\s*[–-]\s*/, '').replace(/\n+/g, ' · ') })); }))));
   add(pane, el('div', { class: 'svy-qmode' }, el('button', { class: 'btn sm', on: { click: function () { svyCModeSet('full'); } } }, document.createTextNode('Modo detalhado (fases, condição por volume, fotos MIP)'))));
+}
+
+// ================================================================ CENÁRIOS DE DEMONSTRAÇÃO (só na demonstração): monta uma operação já no ponto de cada situação
+var SVY_SCEN = [
+  ['normal', 'Campo', 'Dia normal completo', 'Da chegada à saída, com DDS, inspeção, início, atualização e término. SOF e mensagens prontos.'],
+  ['portaria', 'Campo', 'Aguardando liberação na portaria', 'Inspetor chegou e espera a liberação de acesso. O botão vira "Acesso liberado".'],
+  ['chuva', 'Campo', 'Operação paralisada por chuva', 'Paralisação aberta há 40 min. Um toque em "Retomada" fecha o período.'],
+  ['espera', 'Campo', 'Aguardando o caminhão', 'Espera aberta antes do início. Um toque em "Fim da espera".'],
+  ['duplo', 'Campo', 'Refeição e espera ao mesmo tempo', 'Dois períodos abertos. A faixa "em curso" encerra cada um.'],
+  ['avaria', 'Campo', 'Ocorrência: avaria constatada', 'Operação em execução com ocorrência registrada e avisada ao grupo.'],
+  ['direto', 'Campo', 'Correria: começou direto pelo início', 'Sem chegada nem DDS registrados. O sistema aceita e segue.'],
+  ['nova', 'Campo', 'Operação nova, nada registrado', 'Tela limpa, com o próximo passo destacado.'],
+  ['dias', 'Financeiro', 'Operação de dois dias', 'Parou no fim do expediente e retomou hoje: duas diárias no financeiro da operação.'],
+  ['notas', 'Despesas', 'Adiantamento com nota em análise e nota recusada', 'O que o inspetor vê em Minhas contas e o que o gestor aprova.'],
+  ['silencio', 'Alocação', 'Sem reporte há 4 horas', 'Alerta operacional para o gestor na Alocação de equipe.'],
+  ['hotel', 'Alocação', 'Hospedagem vence antes do término', 'Alerta de prorrogar, com o botão Prorrogar.'],
+  ['semequipe', 'Alocação', 'Operação programada sem equipe', 'Recomendação de quem alocar, por disponibilidade e proximidade.'],
+  ['relatorio', 'Documental', 'Campo concluído, relatório pendente', 'Entra no Controle de relatórios para alguém assumir.']
+];
+function svyScenRun(k) {
+  var me = svyMe(), S0 = SVY_SCEN.filter(function (x) { return x[0] === k; })[0], t = function (min) { return svyNowFromMs(svyNowMs() - min * 6e4); };
+  var base = { cliente: 'DEMO', navio: 'NONE', local: 'PÁTIO DO TERMINAL', cidade: 'SANTOS', uf: 'SP', grupo: 'DEMO | ' + S0[2].toUpperCase(), inicio: t(k === 'dias' ? 1560 : 300), st: 'prevista', escopo: 'LOADING ONTO TRUCK', qtd: '03 VOLUMES', expimp: 'DEMO / N/A', origdest: 'SANTOS / N/A', snpo: 'N/A', bl: 'N/A', request: 'DEMONSTRAÇÃO', obs: '', equipe: k === 'semequipe' ? [] : [me] };
+  if (k === 'semequipe') { base.cidade = 'PARANAGUÁ'; base.uf = 'PR'; base.local = 'TCP'; base.inicio = t(-2880); base.fimPrev = t(-4320); }
+  var o = svyNew(base); o.demoScen = k;
+  var ev = function (kk, min, obs) { var L = SVY_LOG.filter(function (x) { return x.k === kk; })[0], at = t(min), h = svyHm(at), x = { onde: L.onde ? L.onde(o) : '', obs: obs || '' }; svyLogCommit(o, kk, at, x, kk === 'pres' ? svyGreetAt(h) + ' a todos!\n\nNos fazemos presentes ' + x.onde + ', às ' + h + '.' : L.txt(h, x, o)); };
+  var chegada = function (m) { ev('pres', m); ev('aguard', m - 3); ev('lib', m - 20); ev('noloc', m - 25); ev('dds', m - 30, 'com a equipe da transportadora'); ev('dds', m - 45); };
+  var go = function () { SVY.tab = 'ops'; svyOpen(o.id, 'cmp'); };
+  if (k === 'normal') { chegada(300); ev('cc', 250); ev('cc', 215); ev('ini', 210); ev('upd', 150, 'Operação segue normalmente.'); ev('upd', 90, 'Peação em andamento.'); ev('fim', 20); ev('sai', 5); }
+  if (k === 'portaria') { ev('pres', 25); ev('aguard', 22, 'aguardando integração de segurança'); }
+  if (k === 'chuva') { chegada(200); ev('ini', 140); ev('upd', 80, 'Operação segue normalmente.'); ev('par', 40, 'chuva'); }
+  if (k === 'espera') { chegada(120); ev('espera', 50, 'aguardando a chegada do caminhão'); }
+  if (k === 'duplo') { chegada(240); ev('ini', 180); ev('par', 35, 'refeição dos colaboradores'); ev('espera', 20, 'aguardando a linha de eixo'); }
+  if (k === 'avaria') { chegada(180); ev('cc', 130); ev('cc', 100); ev('ini', 95); ev('upd', 30, 'Ocorrência: avaria constatada no volume.'); (o.vols[0] || {}).dano = 'Amassado; Danos na pintura nos pontos de peação'; }
+  if (k === 'direto') { ev('ini', 15); }
+  if (k === 'dias') { chegada(1560); ev('ini', 1500); ev('upd', 1300, 'Operação segue normalmente.'); ev('par', 1020, 'fim do expediente'); ev('ret', 240); ev('upd', 60, 'Operação segue normalmente.'); o.fimPrev = t(-180); go = function () { SVY.tab = 'ops'; SVY.fot = 'res'; svyOpen(o.id, 'fin'); }; }
+  if (k === 'notas') { chegada(200); ev('ini', 140); o.fin = { adiant: [{ id: svyId(), pessoa: me, valor: 600, forma: 'PIX', at: t(1500), by: 'Felipe Mangolini' }], desp: [
+    { id: svyId(), cat: 'Combustível', valor: 180, desc: 'Posto na Anchieta', pago: 'inspetor', at: t(260), by: me, foto: '', ap: { st: 'aprovada', by: 'Felipe Mangolini', at: t(200), motivo: '' } },
+    { id: svyId(), cat: 'Alimentação', valor: 62.5, desc: 'almoço', pago: 'inspetor', at: t(120), by: me, foto: '', ap: null },
+    { id: svyId(), cat: 'Uber / táxi', valor: 95, desc: 'sem identificação da corrida', pago: 'inspetor', at: t(110), by: me, foto: '', ap: { st: 'recusada', by: 'Felipe Mangolini', at: t(60), motivo: 'Comprovante sem data e sem trajeto' } }] }; go = function () { SVY.os = null; SVY.tab = 'contas'; SVY.cop = o.id; renderSvy(); sideSync(); }; }
+  if (k === 'silencio') { chegada(420); ev('ini', 360); ev('upd', 245, 'Operação segue normalmente.'); o.fimPrev = t(-240); go = function () { SVY.cot = 'geral'; navGo({ svy: 'coord' }); }; }
+  if (k === 'hotel') { chegada(200); ev('ini', 140); ev('upd', 20, 'Operação segue normalmente.'); o.cidade = 'PARANAGUÁ'; o.uf = 'PR'; o.fimPrev = t(-2880); o.log = { itens: [{ id: svyId(), cat: 'Hotel', desc: 'Hotel no centro', qtd: 2, unit: 230, st: 'reservado', ate: svyDay(t(-1440)) }, { id: svyId(), cat: 'Carro / locação', desc: 'Locadora · retirada Santos', qtd: 3, unit: 170, st: 'reservado', ate: svyDay(t(-2880)) }] }; go = function () { SVY.cot = 'geral'; navGo({ svy: 'coord' }); }; }
+  if (k === 'semequipe') { o.log = { itens: [{ id: svyId(), cat: 'Hotel', desc: '', qtd: 2, unit: null, st: 'reservar' }] }; go = function () { SVY.cot = 'prox'; navGo({ svy: 'coord' }); }; }
+  if (k === 'relatorio') { chegada(400); ev('ini', 330); ev('fim', 60); ev('sai', 45); o.st = 'concluida'; o.rel = 'fechar'; o.fimPor = me; o.seen = {}; go = function () { navGo({ svy: 'doc' }); }; }
+  SVY.qlast = null; SVY.qx = null; svySave(true); go(); try { bellPaint(); } catch (e) { } toast('Cenário montado: ' + S0[2] + ' (OS ' + o.num + ').', false, 4000);
+}
+function svyScenClear() { var L = svyD().os, n = 0; for (var i = L.length - 1; i >= 0; i--) if (L[i].demoScen) { L.splice(i, 1); n++; } svySave(true); renderSvy(); sideSync(); toast(n + ' operação(ões) de cenário removida(s).'); }
+function svyScenPage(root) {
+  var n = svyD().os.filter(function (o) { return o.demoScen; }).length;
+  add(root, el('div', { class: 'pg-h' }, el('div', {}, el('div', { class: 'pg-k', text: 'Demonstração' }), el('h1', { text: 'Cenários de demonstração' }), el('div', { class: 'pg-sub', text: 'Cada cenário cria uma operação já no ponto da situação e abre a tela certa. Só existe na demonstração.' })), n ? el('div', { class: 'pg-act' }, el('button', { class: 'btn', on: { click: svyScenClear } }, ic('x'), document.createTextNode(' Limpar cenários (' + n + ')'))) : null));
+  var tb = el('tbody'); SVY_SCEN.forEach(function (s, i) { add(tb, el('tr', { class: 'svy-click', on: { click: function () { svyScenRun(s[0]); } } }, el('td', { class: 'num', text: String(i + 1) }), el('td', {}, el('span', { class: 'chip', text: s[1] })), el('td', {}, el('b', { text: s[2] })), el('td', { text: s[3] }), el('td', {}, el('button', { class: 'btn sm primary', on: { click: function (e) { e.stopPropagation(); svyScenRun(s[0]); } } }, document.createTextNode('Abrir'))))); });
+  add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-sheet svy-co-t' }, el('thead', {}, el('tr', {}, ['#', 'Área', 'Cenário', 'O que mostra', ''].map(function (h) { return el('th', { text: h }); }))), tb))));
 }
 
 function svyDemo() {
