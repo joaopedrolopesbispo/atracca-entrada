@@ -13468,7 +13468,7 @@ function svyMig(o) { if (o.st === 'fechamento') { o.st = 'concluida'; o.rel = o.
 function svyOn() { if (window.ATR_PRODUCT === 'survey') return true; return (typeof isOpsU === 'function' && isOpsU()) || (typeof isDocU === 'function' && isDocU()) || S.role === 'master'; }
 function svyCount(k) { if (!SVY.d) return 0; return svyD().os.filter(function (o) { return k === 'and' ? o.st === 'iniciada' && svyVisible(o) : k === 'prev' ? o.st === 'prevista' && svyVisible(o) : k === 'doc' ? o.rel === 'fechar' || o.rel === 'revisao' : false; }).length; }
 var SVY_ST = { prevista: ['Operação prevista', 'warn'], iniciada: ['Operação iniciada', 'ok'], concluida: ['Campo concluído', ''], cancelada: ['Cancelada', 'bad'] };
-var SVY_REL = { aguardando: ['Relatório: aguarda o campo', ''], fechar: ['A fechar', 'warn'], revisao: ['Em revisão', 'warn'], emitido: ['Relatório emitido', 'ok'] };
+var SVY_REL = { aguardando: ['Relatório: aguarda o campo', ''], fechar: ['Relatório pendente', 'bad'], elaboracao: ['Relatório em elaboração', 'warn'], revisao: ['Relatório aguardando aprovação', ''], aprovado: ['Relatório aprovado', 'warn'], emitido: ['Relatório enviado ao cliente', 'ok'] };
 function svyStChip(o) { var s = SVY_ST[o.st] || SVY_ST.prevista; return el('span', { class: 'chip ' + s[1], text: s[0] }); }
 function svyRelChip(o) { var s = SVY_REL[o.rel || 'aguardando']; return el('span', { class: 'chip ' + s[1], text: s[0] }); }
 function svyBoot() { if (SVY.booted) return; if (!S || !S.role) { setTimeout(svyBoot, 1500); return; } SVY.booted = true; if (!svyOn()) return; svyLoad(); }
@@ -13587,10 +13587,12 @@ function svyProg(root) {
 /** manda para o grupo da operação: com o link do grupo, copia o texto e abre o grupo (é só colar); sem link, abre o WhatsApp com o texto pronto */
 function svySendWa(o, t) {
   var link = trim(o && o.grupoLink);
-  if (link && /^https:\/\/chat\.whatsapp\.com\//.test(link)) { try { navigator.clipboard.writeText(t); } catch (e) { } window.open(link, '_blank', 'noopener'); toast('Texto copiado. No grupo ' + (o.grupo || '') + ', é só colar e enviar.', false, 5000); return; }
+  if (link && /^https:\/\/chat\.whatsapp\.com\//.test(link)) { svyClip(t); window.open(link, '_blank', 'noopener'); toast('Texto copiado. No grupo ' + (o.grupo || '') + ', é só colar e enviar.', false, 5000); return; }
   window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
 }
 function svyWaBtn(o, getText, label, cls, after) { return el('button', { class: 'btn sm ' + (cls || 'primary'), on: { click: function () { var t = getText(); svySendWa(o, t); if (after) after(t); } } }, ic('send'), document.createTextNode(' ' + (label || 'Enviar ao grupo'))); }
+/** copia sem estourar erro quando o navegador nega a área de transferência */
+function svyClip(t) { try { var r = navigator.clipboard && navigator.clipboard.writeText(t); if (r && r.catch) r.catch(function () { }); } catch (e) { } }
 function svyCopy(t) { try { navigator.clipboard.writeText(t).then(function () { toast('Copiado. Cole no WhatsApp.'); }, function () { svyCopyDlg(t); }); } catch (e) { svyCopyDlg(t); } }
 function svyCopyDlg(t) { var ta = el('textarea', { class: 'in', rows: 14 }); ta.value = t; modal('Copiar texto', ta); setTimeout(function () { ta.select(); }, 50); }
 function svyPasteDlg() {
@@ -13755,7 +13757,7 @@ function svyOsPage(root, o) {
     el('div', { class: 'pg-sub', text: [o.escopo, (o.cidade || '') + (o.uf ? '/' + o.uf : ''), 'Grupo: ' + (o.grupo || '—'), 'Equipe: ' + (o.equipe || []).join(', ')].filter(Boolean).join(' · ') })),
     el('div', { class: 'pg-act' }, el('span', { class: 'chip ' + (p.p === 100 ? 'ok' : 'warn'), text: 'Checklist ' + p.p + '%' }),
       E && o.st === 'prevista' ? el('button', { class: 'btn primary sm', on: { click: function () { o.st = 'iniciada'; svyEvDlg(o, null, ves ? 'Chegada do inspetor ao terminal' : 'Chegada do inspetor ao local'); } } }, ic('check'), document.createTextNode(' Iniciar operação')) : null,
-      E && o.st === 'iniciada' ? el('button', { class: 'btn sm', on: { click: function () { var open = (o.sof || []).filter(function (r) { return r.per && !r.b; }).length; confirmBox('Encerrar em campo', 'Encerrar a operação em campo e enviar para o fechamento do relatório?' + (open ? ' Há ' + open + ' evento(s) do SOF sem fim.' : '') + (p.p < 100 ? ' Checklist em ' + p.p + '%.' : ''), 'Encerrar', function () { o.st = 'concluida'; o.rel = 'fechar'; o.fimCampo = svyNow(); o.fimPor = svyMe(); svySave(true); renderSvy(); sideSync(); try { bellPaint(); } catch (e) { } toast('Campo concluído. A operação foi para o documental fechar o relatório.'); }); } } }, document.createTextNode('Encerrar em campo')) : null)));
+      E && o.st === 'iniciada' ? el('button', { class: 'btn sm', on: { click: function () { var open = (o.sof || []).filter(function (r) { return r.per && !r.b; }).length; confirmBox('Encerrar em campo', 'Encerrar a operação em campo e enviar para o fechamento do relatório?' + (open ? ' Há ' + open + ' evento(s) do SOF sem fim.' : '') + (p.p < 100 ? ' Checklist em ' + p.p + '%.' : ''), 'Encerrar', function () { o.st = 'concluida'; o.rel = (o.docw || {}).by ? 'elaboracao' : 'fechar'; o.fimCampo = svyNow(); o.fimPor = svyMe(); svySave(true); renderSvy(); sideSync(); try { bellPaint(); } catch (e) { } toast('Campo concluído. A operação foi para o documental fechar o relatório.'); }); } } }, document.createTextNode('Encerrar em campo')) : null)));
   if (SVY.ot === 'fot') SVY.ot = 'vol';
   if (SVY.ot === 'cmp' && svyPapel() === 'documental') SVY.ot = 'inst';
   if (SVY.ot === 'dad') SVY.ot = 'inst';
@@ -14206,7 +14208,7 @@ function svyShare(o, text, ids) {
   ids = (ids || []).slice(0, 10);
   if (!ids.length || !navigator.canShare) { svySendWa(o, text); return; }
   Promise.all(ids.map(function (id, i) { return svyIdbGet(id).then(function (d) { if (!d) return null; return fetch(d).then(function (r) { return r.blob(); }).then(function (b) { return new File([b], 'foto' + (i + 1) + '.jpg', { type: 'image/jpeg' }); }); }); }))
-    .then(function (fs) { fs = fs.filter(Boolean); if (!fs.length || !navigator.canShare({ files: fs })) throw 0; try { navigator.clipboard.writeText(text); } catch (e) { } return navigator.share({ files: fs, text: text }); })
+    .then(function (fs) { fs = fs.filter(Boolean); if (!fs.length || !navigator.canShare({ files: fs })) throw 0; svyClip(text); return navigator.share({ files: fs, text: text }); })
     .catch(function (e) { if (e && e.name === 'AbortError') return; svySendWa(o, text); });
 }
 /** caixinha rápida: horário já preenchido, prévia, enviar ou só registrar */
@@ -14541,36 +14543,158 @@ function svyOsBlock(o, n) {
 }
 
 // ---------------------------------------------------------------- Fechamento (documentação): lista e relatório
-function svyDocList(root) {
-  add(root, el('div', { class: 'pg-h' }, el('div', {}, el('div', { class: 'pg-k', text: 'Documentação' }), el('h1', { text: 'Fechamento dos relatórios' }), el('div', { class: 'pg-sub', text: 'Toda operação lançada na programação já abre aqui. Depois do campo, o documental confere, completa e emite o relatório final.' })),
-    el('div', { class: 'pg-act' }, svyIsGestor() || svyPapel() === 'documental' ? el('button', { class: 'btn sm', on: { click: svyCfgDlg } }, ic('settings'), document.createTextNode(' Cabeçalho do relatório')) : null)));
-  SVY.df = SVY.df || 'fechar';
-  var F = [['fechar', 'A fechar', function (o) { return o.rel === 'fechar' || o.rel === 'revisao'; }], ['campo', 'Em campo', function (o) { return o.rel === 'aguardando' && o.st !== 'cancelada'; }], ['emitido', 'Emitidos', function (o) { return o.rel === 'emitido'; }]];
-  add(root, el('div', { class: 'lu-kinds' }, F.map(function (f) { return el('button', { class: SVY.df === f[0] ? 'on' : '', on: { click: function () { SVY.df = f[0]; renderSvy(); } } }, document.createTextNode(f[1]), el('span', { text: String(svyD().os.filter(f[2]).length) })); })));
-  var L = svyD().os.filter((F.filter(function (f) { return f[0] === SVY.df; })[0] || F[0])[2]);
-  if (!L.length) { add(root, el('div', { class: 'card empty2', text: SVY.df === 'fechar' ? 'Nenhum relatório para fechar agora.' : 'Nada aqui.' })); return; }
-  add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['Nº', 'Cliente', 'Navio / Local', 'Serviço', 'Equipe', 'Campo', 'Fotos', 'Docs', 'Pendências', 'Relatório'].map(function (h) { return el('th', { text: h }); }))),
-    el('tbody', {}, L.map(function (o) { var r = svyReport(o); return el('tr', { class: 'svy-click', on: { click: function () { svyOpenDoc(o.id); } } }, el('td', { class: 'num', text: o.num }), el('td', {}, el('b', { text: o.cliente })), el('td', { text: svyHasShip(o) ? 'M/V ' + o.navio : o.local }), el('td', { text: r.svc }),
-      el('td', { text: (o.equipe || []).join(', ') }), el('td', {}, svyStChip(o)), el('td', { class: 'num', text: String((o.fotos || []).length) }), el('td', { class: 'num', text: String((o.docs || []).length) }),
-      el('td', {}, el('span', { class: 'chip ' + (r.miss.length ? 'warn' : 'ok'), text: r.miss.length ? r.miss.length + ' pendência(s)' : 'pronto' })), el('td', {}, svyRelChip(o))); }))))));
+// ================================================================ DOCUMENTAL: controle dos relatórios como no grupo "Documental Portside | Survey Report"
+// Fluxo: Pendente → (alguém assume: "Estou iniciando a OS 307") Em elaboração → (pronto: bloco padrão no grupo) Aguardando aprovação
+//        → Aprovado → Enviado ao cliente (e-mail / pasta do cliente). Quem assumiu aparece para todos e os outros ficam só lendo.
+var SVY_DOCST = { aguardando: ['Aguarda o campo', '', 'gray'], fechar: ['Pendente', 'bad', 'red'], elaboracao: ['Em elaboração', 'warn', 'amber'], revisao: ['Aguardando aprovação', 'blue', 'blue'], aprovado: ['Aprovado · enviar', 'warn', 'teal'], emitido: ['Enviado ao cliente', 'ok', 'green'] };
+function svyDw(o) { o.docw = o.docw || { hist: [] }; o.docw.hist = o.docw.hist || []; return o.docw; }
+function svyDwLog(o, acao, obs) { svyDw(o).hist.push({ at: svyNow(), by: svyMe(), acao: acao, obs: obs || '' }); }
+function svyDocPrazo(o) { var dias = +((svyD().cfg || {}).docPrazo || 3), b = o.fimCampo || (svyFinOp(o).fim != null ? svyNowFromMs(svyFinOp(o).fim) : ''); var t = dmyMs(String(b).slice(0, 16)); if (t == null) return null; var lim = t + dias * 864e5; return { lim: lim, d: Math.ceil((lim - dmyMs(svyNow())) / 864e5) }; }
+function svyDocMine(o) { var w = svyDw(o); return !w.by || brNorm(w.by) === brNorm(svyMe()); }
+function svyDocGrupo() { return trim((svyD().cfg || {}).docGrupoLink); }
+function svyDocSend(t) { var l = svyDocGrupo(); svyClip(t); if (/^https:\/\/chat\.whatsapp\.com\//.test(l)) { window.open(l, '_blank', 'noopener'); toast('Texto copiado. No grupo do documental, é só colar e enviar.', false, 5000); } else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener'); }
+/** bloco que o documental manda no grupo quando o relatório fica pronto */
+function svyDocBlock(o, rev) {
+  var r = svyReport(o), f = svyFinOp(o), d1 = f.ini != null ? svyNowFromMs(f.ini).slice(0, 10) : String(o.inicio || '').slice(0, 10), d2 = o.fimCampo ? o.fimCampo.slice(0, 10) : f.fim != null ? svyNowFromMs(f.fim).slice(0, 10) : '';
+  var os = String(o.num || '').split('/')[0];
+  return 'OS: ' + os + '\nClient: ' + o.cliente + '\nService: ' + r.svc + '\n\nOS: ' + os + '\nWHATSAPP GROUP: ' + (o.grupo || '') + '\nREPORT DESCRIPTION: ' + String(o.escopo || r.svc).toUpperCase() + '\nLOCATION: ' + [o.local, o.cidade, o.uf].filter(Boolean).join(', ') +
+    '\nSURVEYOR: ' + (o.equipe || []).join(' & ') + '\nSTART DATE: ' + d1 + '\nEND DATE: ' + d2 + '\nVOLUMES: ' + (o.qtd || '') + '\nREVIEW BY: ' + (rev || '');
 }
-/** página do documental: a mesma operação, vista por quem fecha o relatório */
+function svyDocClaim(o) {
+  var w = svyDw(o), me = svyMe(), go = function () { var was = w.by; w.by = me; w.at = svyNow(); if (o.rel === 'fechar' || o.rel === 'aguardando') o.rel = o.rel === 'aguardando' ? 'aguardando' : 'elaboracao'; svyDwLog(o, was ? 'Assumiu (estava com ' + was + ')' : 'Assumiu o relatório'); svySave(true); renderSvy(); sideSync();
+    var t = svyGreet() + ' a todos! Estou iniciando a OS ' + String(o.num).split('/')[0] + ' (' + o.cliente + ' · ' + svyReport(o).svc + ').';
+    modal('Avisar o documental', el('div', {}, el('div', { class: 'sub', style: 'margin-bottom:8px', text: 'Assim todo mundo sabe que esta OS é sua.' }), svyPhone('Documental Portside | Survey Report', t)), [{ t: 'Agora não' }, { t: 'Enviar no grupo', cls: 'primary', fn: function () { svyDocSend(t); } }]); };
+  if (w.by && brNorm(w.by) !== brNorm(me)) confirmBox('Assumir relatório', w.by + ' está fazendo este relatório desde ' + (w.at || '').slice(0, 16) + '. Assumir no lugar? Fica registrado no histórico.', 'Assumir', go); else go();
+}
+function svyDocReady(o) {
+  var r = svyReport(o), G = svyPessoas().filter(function (p) { return p.papel === 'gestor'; }).map(function (p) { return p.nome; }), rv = el('select', { class: 'in' }, G.map(function (n) { return el('option', { text: n }); }));
+  var box = el('div', {}), paint = function () { box.innerHTML = ''; add(box, svyPhone('Documental Portside | Survey Report', svyDocBlock(o, rv.value))); }; rv.addEventListener('change', paint); paint();
+  modal('Relatório pronto · enviar para aprovação', el('div', {}, r.miss.length ? el('div', { class: 'ro-banner', text: 'Ainda há ' + r.miss.length + ' pendência(s): ' + r.miss.slice(0, 3).join('; ') + (r.miss.length > 3 ? '…' : '') }) : null,
+    el('div', { class: 'f' }, el('label', { text: 'Quem revisa e aprova' }), rv), el('div', { style: 'margin-top:10px' }, box), el('div', { class: 'sub', style: 'margin-top:8px', text: 'Junto com o bloco, anexe o PDF (botão PDF da prévia).' })),
+    [{ t: 'Cancelar' }, { t: 'Enviar para aprovação', cls: 'primary', fn: function () { var w = svyDw(o); o.rel = 'revisao'; w.rev = { para: rv.value, at: svyNow(), by: svyMe() }; w.prep = w.prep || svyMe(); svyDwLog(o, 'Enviado para aprovação de ' + rv.value); svySave(true); renderSvy(); sideSync(); svyDocSend(svyDocBlock(o, rv.value)); } }]);
+}
+function svyDocApprove(o, ok) {
+  var w = svyDw(o);
+  if (ok) { o.rel = 'aprovado'; w.apr = { by: svyMe(), at: svyNow() }; svyDwLog(o, 'Aprovado'); svySave(true); renderSvy(); sideSync(); return; }
+  var m = prompt('O que precisa ajustar no relatório?'); if (m == null) return; o.rel = 'elaboracao'; svyDwLog(o, 'Devolvido para ajuste', m); svySave(true); renderSvy(); sideSync();
+}
+function svyDocSent(o) {
+  var c = 'E-mail', cs = el('div', { class: 'svy-sel' }, ['E-mail', 'Pasta do cliente (SharePoint)', 'WhatsApp do cliente'].map(function (x) { return el('button', { type: 'button', class: x === c ? 'on' : '', text: x, on: { click: function () { c = x; [].forEach.call(cs.children, function (b) { b.classList.toggle('on', b.textContent === x); }); } } }); }));
+  modal('Registrar envio ao cliente', el('div', {}, el('label', { class: 'lu-lbl', text: 'Como foi enviado' }), cs), [{ t: 'Cancelar' }, { t: 'Registrar', cls: 'primary', fn: function () { var w = svyDw(o); o.rel = 'emitido'; o.emitido = svyNow(); o.emitidoPor = svyMe(); w.envio = { canal: c, at: svyNow(), by: svyMe() }; svyDwLog(o, 'Enviado ao cliente por ' + c); svySave(true); renderSvy(); sideSync(); } }]);
+}
+/** barra de ações do relatório conforme a etapa e quem está com ele */
+function svyDocActions(o) {
+  var w = svyDw(o), me = svyMe(), isDoc = svyIsDoc() && S.role !== 'viewer', g = svyIsGestor(), mine = w.by && brNorm(w.by) === brNorm(me), A = [];
+  if (!isDoc) return A;
+  if (o.rel === 'fechar' || (o.rel === 'aguardando' && !w.by) || (w.by && !mine && ['elaboracao', 'fechar', 'aguardando'].indexOf(o.rel) >= 0)) A.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDocClaim(o); } } }, ic('pencil'), document.createTextNode(w.by && !mine ? ' Assumir mesmo assim' : ' Assumir esta OS')));
+  if (mine && o.rel === 'elaboracao') A.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDocReady(o); } } }, ic('send'), document.createTextNode(' Pronto · enviar para aprovação')));
+  if (o.rel === 'revisao' && (g || (w.rev && brNorm(w.rev.para) === brNorm(me)))) { A.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDocApprove(o, true); } } }, ic('check'), document.createTextNode(' Aprovar'))); A.push(el('button', { class: 'btn sm', on: { click: function () { svyDocApprove(o, false); } } }, document.createTextNode('Devolver com ajustes'))); }
+  if (o.rel === 'aprovado') A.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDocSent(o); } } }, ic('send'), document.createTextNode(' Registrar envio ao cliente')));
+  if (o.rel === 'emitido' && g) A.push(el('button', { class: 'btn sm', on: { click: function () { o.rel = 'elaboracao'; svyDwLog(o, 'Reaberto'); svySave(true); renderSvy(); } } }, document.createTextNode('Reabrir')));
+  if (g && ['fechar', 'elaboracao', 'aguardando'].indexOf(o.rel) >= 0) A.push(el('button', { class: 'btn sm', title: 'prioridade', on: { click: function () { w.prio = !w.prio; svyDwLog(o, w.prio ? 'Marcado como prioridade' : 'Prioridade retirada'); svySave(true); renderSvy(); } } }, document.createTextNode(w.prio ? '★ Prioridade' : '☆ Priorizar')));
+  return A;
+}
+/** controle de relatórios (planilha no padrão do "Report Control - PORTSIDE") */
+function svyDocList(root) {
+  var D = svyD(), cfg = D.cfg = D.cfg || {}, me = svyMe(), g = svyIsGestor();
+  add(root, el('div', { class: 'pg-h' }, el('div', {}, el('div', { class: 'pg-k', text: 'Documentação' }), el('h1', { text: 'Controle de relatórios' }), el('div', { class: 'pg-sub', text: 'Quem assume a OS aparece para todos. Pronto → aprovação → envio ao cliente, tudo registrado.' })),
+    el('div', { class: 'pg-act' }, el('button', { class: 'btn sm svy-ghost', on: { click: function () { svyDocCfgDlg(); } } }, ic('settings'), document.createTextNode(' Grupo e prazo')), el('button', { class: 'btn sm svy-ghost', on: { click: svyCfgDlg } }, ic('file'), document.createTextNode(' Cabeçalho do relatório')), el('button', { class: 'btn sm svy-teal', on: { click: function () { svyDocCsv(); } } }, ic('download'), document.createTextNode(' Exportar planilha')))));
+  var OS = D.os.filter(function (o) { return o.st !== 'cancelada'; }), cnt = function (k) { return OS.filter(function (o) { return (o.rel || 'aguardando') === k; }).length; };
+  var late = OS.filter(function (o) { var p = svyDocPrazo(o); return p && p.d < 0 && ['fechar', 'elaboracao'].indexOf(o.rel) >= 0; });
+  add(root, el('div', { class: 'svy-kss', style: 'grid-template-columns:repeat(6,1fr)' }, svyKpiSm(cnt('fechar'), 'Pendentes', 'ninguém assumiu', 'bad', function () { SVY.df = 'fechar'; renderSvy(); }), svyKpiSm(cnt('elaboracao'), 'Em elaboração', 'alguém está fazendo', 'warn', function () { SVY.df = 'elaboracao'; renderSvy(); }),
+    svyKpiSm(cnt('revisao'), 'Aguardando aprovação', 'enviados no grupo', 'blue', function () { SVY.df = 'revisao'; renderSvy(); }), svyKpiSm(cnt('aprovado'), 'Aprovados', 'falta enviar ao cliente', 'warn', function () { SVY.df = 'aprovado'; renderSvy(); }),
+    svyKpiSm(late.length, 'Fora do prazo', 'prazo de ' + (cfg.docPrazo || 3) + ' dia(s) após o campo', 'bad', function () { SVY.df = 'late'; renderSvy(); }), svyKpiSm(cnt('emitido'), 'Enviados', 'ao cliente', 'ok', function () { SVY.df = 'emitido'; renderSvy(); })));
+  // quem está fazendo o quê
+  var who = {}; OS.forEach(function (o) { var w = o.docw || {}; if (w.by && o.rel === 'elaboracao') (who[w.by] = who[w.by] || []).push(o); });
+  if (Object.keys(who).length) add(root, el('div', { class: 'svy-who' }, el('b', { text: 'Fazendo agora:' }), Object.keys(who).map(function (n) { return el('span', { class: 'svy-who-i' + (brNorm(n) === brNorm(me) ? ' me' : '') }, el('i', { text: n.split(' ').map(function (x) { return x[0]; }).slice(0, 2).join('') }), document.createTextNode(n.split(' ')[0] + ' · OS ' + who[n].map(function (o) { return String(o.num).split('/')[0]; }).join(', '))); })));
+  SVY.df = SVY.df || 'ativos';
+  var FL = { ativos: ['Em aberto', function (o) { return ['fechar', 'elaboracao', 'revisao', 'aprovado'].indexOf(o.rel) >= 0; }], fechar: ['Pendentes', function (o) { return o.rel === 'fechar'; }], elaboracao: ['Em elaboração', function (o) { return o.rel === 'elaboracao'; }], revisao: ['Aguardando aprovação', function (o) { return o.rel === 'revisao'; }],
+    aprovado: ['Aprovados', function (o) { return o.rel === 'aprovado'; }], late: ['Fora do prazo', function (o) { return late.indexOf(o) >= 0; }], campo: ['Em campo', function (o) { return (o.rel || 'aguardando') === 'aguardando'; }], emitido: ['Enviados', function (o) { return o.rel === 'emitido'; }], todos: ['Todos', function () { return true; }] };
+  add(root, el('div', { class: 'svy-lbar' }, el('div', { class: 'svy-ptabs' }, Object.keys(FL).map(function (k) { return el('button', { class: SVY.df === k ? 'on' : '', text: FL[k][0], on: { click: function () { SVY.df = k; renderSvy(); } } }); }))));
+  var L = OS.filter((FL[SVY.df] || FL.ativos)[1]).sort(function (a, b) { var pa = (a.docw || {}).prio ? 0 : 1, pb = (b.docw || {}).prio ? 0 : 1; if (pa !== pb) return pa - pb; var x = svyDocPrazo(a), y = svyDocPrazo(b); return (x ? x.lim : 9e15) - (y ? y.lim : 9e15); });
+  if (!L.length) { add(root, el('div', { class: 'card empty2', text: 'Nada nesta situação.' })); return; }
+  var H = ['', 'OS', 'WhatsApp group', 'Report description', 'Location', 'Surveyor', 'Start', 'End', 'Volumes', 'Status', 'Prazo', 'Prepared by', 'Reviewed by', 'Approved by', 'Envio'];
+  add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw svy-xl' }, el('table', { class: 'tbl svy-sheet svy-rc' }, el('thead', {}, el('tr', {}, H.map(function (h) { return el('th', { text: h }); }))),
+    el('tbody', {}, L.map(function (o) { var w = o.docw || {}, s = SVY_DOCST[o.rel || 'aguardando'], f = svyFinOp(o), p = svyDocPrazo(o), active = ['fechar', 'elaboracao'].indexOf(o.rel) >= 0;
+      return el('tr', { class: 'svy-click rc-' + s[2], on: { click: function () { svyOpenDoc(o.id); } } }, el('td', { text: w.prio ? '★' : '' }), el('td', {}, el('b', { text: String(o.num).split('/')[0] })), el('td', { text: o.grupo || '' }), el('td', { text: svyReport(o).svc.replace(/ Survey Report$/, '').toUpperCase() }), el('td', { text: svyPlace(o) + (o.cidade ? ' - ' + o.cidade + (o.uf ? '/' + o.uf : '') : '') }),
+        el('td', { text: (o.equipe || []).join(' E ').toUpperCase() }), el('td', { text: f.ini != null ? svyNowFromMs(f.ini) : '' }), el('td', { text: o.fimCampo || '' }), el('td', { text: o.qtd || '' }),
+        el('td', {}, el('span', { class: 'svy-pill ' + s[1] }, el('i'), document.createTextNode(s[0] + (o.rel === 'elaboracao' && w.by ? ' · ' + w.by.split(' ')[0] : '')))), el('td', {}, p && active ? el('b', { class: p.d < 0 ? 'svy-neg' : p.d <= 1 ? 'svy-warn' : '', text: p.d < 0 ? Math.abs(p.d) + 'd atrasado' : p.d === 0 ? 'hoje' : 'em ' + p.d + 'd' }) : document.createTextNode('')),
+        el('td', { text: w.prep || w.by || '' }), el('td', { text: w.rev ? w.rev.para : '' }), el('td', { text: w.apr ? w.apr.by : '' }), el('td', { text: w.envio ? w.envio.at.slice(0, 10) + ' · ' + w.envio.canal.split(' ')[0] : '' })); }))))));
+}
+function svyDocCfgDlg() {
+  var c = svyD().cfg, l = el('input', { class: 'in', value: c.docGrupoLink || '', placeholder: 'https://chat.whatsapp.com/…' }), p = el('input', { class: 'in', inputmode: 'numeric', value: c.docPrazo || 3 });
+  modal('Documental · grupo e prazo', el('div', { class: 'grid g2' }, el('div', { class: 'f' }, el('label', { text: 'Link do grupo do documental' }), l), el('div', { class: 'f' }, el('label', { text: 'Prazo do relatório (dias após o campo)' }), p)),
+    [{ t: 'Cancelar' }, { t: 'Salvar', cls: 'primary', fn: function () { var x = trim(l.value); if (x && !/^https:\/\/chat\.whatsapp\.com\//.test(x)) { toast('O link do grupo começa com https://chat.whatsapp.com/', true); return false; } c.docGrupoLink = x; c.docPrazo = Math.max(1, Math.round(brNum(p.value)) || 3); svySave(); renderSvy(); } }]);
+}
+function svyDocCsv() {
+  var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var L = [['OS', 'WHATSAPP GROUP', 'REPORT DESCRIPTION', 'LOCATION', 'SURVEYOR', 'START DATE', 'END DATE', 'VOLUMES', 'STATUS', 'SUBMISSION DATE', 'REPORT PREPARED BY', 'REVIEWED BY', 'APPROVED BY'].join(';')];
+  svyD().os.filter(function (o) { return o.st !== 'cancelada'; }).forEach(function (o) { var w = o.docw || {}, f = svyFinOp(o); L.push([String(o.num).replace('/', '-'), o.grupo, svyReport(o).svc.replace(/ Survey Report$/, '').toUpperCase(), svyPlace(o), (o.equipe || []).join(' E '), f.ini != null ? svyNowFromMs(f.ini) : '', o.fimCampo || '', o.qtd, SVY_DOCST[o.rel || 'aguardando'][0], w.envio ? w.envio.at.slice(0, 10) : '', w.prep || w.by || '', w.rev ? w.rev.para : '', w.apr ? w.apr.by : ''].map(q).join(';')); });
+  var a = el('a', { href: URL.createObjectURL(new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })), download: 'Report_Control_ATRACCA.csv' }); document.body.appendChild(a); a.click(); a.remove();
+}
+
+// ================================================================ FOLHA (PJ): prestadores sem encargos, pagos contra NF do prestador
+// Estrutura de sistema contábil: competência (mês do serviço) × caixa (dia do pagamento). Cada linha gera uma conta a pagar no livro.
+var SVY_FOST = { rascunho: ['Rascunho', ''], aprovada: ['Aprovada', 'warn'], paga: ['Paga', 'ok'] };
+function svyFolhas() { var D = svyD(); D.folhas = D.folhas || {}; return D.folhas; }
+function svyComp(off) { var p = svyDay(svyNow()).split('/'), d = new Date(Date.UTC(+p[2], +p[1] - 1 + (off || 0), 1)); return pad2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); }
+function svyCompShift(c, n) { var p = c.split('/'), d = new Date(Date.UTC(+p[1], +p[0] - 1 + n, 1)); return pad2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); }
+function svyFoTot(x) { return (+x.base || 0) + (+x.adic || 0) - (+x.desc || 0); }
+function svyFoDue(comp, dia) { var c = svyCompShift(comp, 1).split('/'), dm = new Date(Date.UTC(+c[1], +c[0], 0)).getUTCDate(); return pad2(Math.min(+dia || 5, dm)) + '/' + c[0] + '/' + c[1]; }
+function svyFolhaGerar(comp) {
+  var P = svyPessoas().filter(function (p) { return +p.pjValor > 0 && p.pjAtivo !== false; });
+  if (!P.length) { toast('Ninguém com contrato PJ cadastrado. Em Equipe e perfis, preencha o valor mensal.', true); return; }
+  svyFolhas()[comp] = { st: 'rascunho', criada: svyNow(), by: svyMe(), linhas: P.map(function (p) { return { pessoa: p.nome, cnpj: p.pjCnpj || '', base: +p.pjValor, adic: 0, desc: 0, obs: '', nf: '', dia: +p.pjDia || 5 }; }) };
+  svySave(); renderSvy();
+}
+function svyFinFolha(root, L) {
+  var comp = SVY.comp || svyComp(0), F = svyFolhas()[comp], g = svyIsGestor() && S.role !== 'viewer';
+  add(root, el('div', { class: 'svy-lbar' }, el('div', { class: 'svy-ptabs' }, el('button', { text: '‹', on: { click: function () { SVY.comp = svyCompShift(comp, -1); renderSvy(); } } }), el('button', { class: 'on', text: 'Competência ' + comp }), el('button', { text: '›', on: { click: function () { SVY.comp = svyCompShift(comp, 1); renderSvy(); } } })),
+    F ? el('span', { class: 'svy-pill ' + SVY_FOST[F.st][1] }, el('i'), document.createTextNode(SVY_FOST[F.st][0])) : null, el('div', { class: 'spacer' }),
+    g && !F ? el('button', { class: 'btn primary', on: { click: function () { svyFolhaGerar(comp); } } }, ic('plus'), document.createTextNode(' Gerar folha de ' + comp)) : null,
+    g && F && F.st === 'rascunho' ? el('button', { class: 'btn primary', on: { click: function () { var sem = F.linhas.filter(function (x) { return !x.nf; }).length; confirmBox('Aprovar folha ' + comp, 'Total ' + brl(F.linhas.reduce(function (a, x) { return a + svyFoTot(x); }, 0)) + '.' + (sem ? ' ' + sem + ' prestador(es) ainda sem NF.' : ''), 'Aprovar', function () { F.st = 'aprovada'; F.aprov = { by: svyMe(), at: svyNow() }; svySave(); renderSvy(); }); } } }, ic('check'), document.createTextNode(' Aprovar folha')) : null,
+    g && F && F.st === 'aprovada' ? el('button', { class: 'btn sm', on: { click: function () { F.st = 'rascunho'; svySave(); renderSvy(); } } }, document.createTextNode('Voltar para rascunho')) : null));
+  if (!F) { add(root, el('div', { class: 'card empty2', text: 'Folha de ' + comp + ' ainda não gerada. Ela sai do cadastro PJ da equipe (valor mensal, dia de pagamento, CNPJ).' })); return; }
+  var E = g && F.st === 'rascunho', tb = el('tbody');
+  F.linhas.forEach(function (x, i) {
+    var id = 'fo:' + comp + ':' + brNorm(x.pessoa), led = L.filter(function (y) { return y.id === id; })[0], tot = el('td', { class: 'num' }, el('b', { text: brl(svyFoTot(x)) }));
+    var c = function (k, num, w, ph) { var e = el('input', { class: 'in sm' + (num ? ' num' : ''), value: x[k] != null && x[k] !== 0 ? (num ? (+x[k]).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : x[k]) : '', placeholder: ph || '', disabled: !(E || (g && k === 'nf')), inputmode: num ? 'decimal' : 'text', style: 'width:' + w }); e.addEventListener('change', function () { x[k] = num ? brNum(e.value) : trim(e.value); svySave(); tot.firstChild.textContent = brl(svyFoTot(x)); }); return el('td', {}, e); };
+    var b = svyBanco(x.pessoa) || {};
+    add(tb, el('tr', {}, el('td', { style: 'white-space:nowrap' }, el('b', { text: x.pessoa }), el('div', { class: 'sub', text: x.cnpj ? 'CNPJ ' + x.cnpj : 'PJ · sem CNPJ' })), c('base', true, '110px'), c('adic', true, '100px', '0,00'), c('desc', true, '100px', '0,00'), tot, c('obs', false, '150px', 'bônus, desconto, obs.'), c('nf', false, '96px', 'nº NF'),
+      el('td', { text: b.pix || '—' }), el('td', { text: svyFoDue(comp, x.dia) }), el('td', {}, led && led.st === 'done' ? svyPill('pay') : F.st === 'aprovada' && g ? el('button', { class: 'btn primary sm', text: 'Pagar', on: { click: function () { svyBaixaDlg(led); } } }) : svyPill(F.st === 'aprovada' ? 'open' : 'prev')),
+      el('td', {}, E ? el('button', { class: 'iconbtn', on: { click: function () { F.linhas.splice(i, 1); svySave(); renderSvy(); } } }, ic('x')) : null)));
+  });
+  var T = F.linhas.reduce(function (a, x) { return a + svyFoTot(x); }, 0);
+  add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-sheet' }, el('thead', {}, el('tr', {}, ['Prestador (PJ)', 'Valor mensal', 'Adicionais', 'Descontos', 'Total', 'Observação', 'NF do PJ', 'PIX', 'Pagamento', 'Situação', ''].map(function (h) { return el('th', { text: h }); }))), tb,
+    el('tfoot', {}, el('tr', {}, el('td', {}, el('b', { text: F.linhas.length + ' prestador(es)' })), el('td', { colspan: 3 }), el('td', { class: 'num' }, el('b', { text: brl(T) })), el('td', { colspan: 6 })))))));
+  add(root, el('div', { class: 'svy-mip', style: 'margin-top:12px' }, el('b', { text: 'PJ · ' }), document.createTextNode('sem encargos trabalhistas (INSS patronal, FGTS, férias e 13º não se aplicam). A empresa paga contra a NF do prestador; o vencimento é o dia combinado do mês seguinte à competência. Adiantamentos de viagem e reembolsos ficam na prestação de contas da operação, fora da folha.')));
+}
+/** resultado do mês (DRE simples, por competência) */
+function svyDre(comp) {
+  var inMonth = function (d) { return String(d || '').slice(3, 10) === comp; }, rec = 0, op = 0, ger = 0, fol = 0;
+  svyDrafts().forEach(function (d) { if ((d.st === 'nf' || d.st === 'pago') && inMonth(d.nfAt)) rec += svyDrTot(d); });
+  svyLancs().forEach(function (x) { if (x.type === 'rec' && inMonth(x.due)) rec += +x.amount || 0; if (x.type === 'pay' && inMonth(x.due)) ger += +x.amount || 0; });
+  svyD().os.forEach(function (o) { (((o.fin || {}).desp) || []).forEach(function (d) { if (inMonth(d.at)) op += +d.valor || 0; }); });
+  var F = svyFolhas()[comp]; if (F) fol = F.linhas.reduce(function (a, x) { return a + svyFoTot(x); }, 0);
+  return { rec: rec, op: op, fol: fol, ger: ger, res: rec - op - fol - ger };
+}
 function svyDocPage(root, o) {
-  var E = svyIsDoc() && S.role !== 'viewer', r = svyReport(o), ves = svyHasShip(o);
+  var w = svyDw(o), lockedBy = w.by && !svyDocMine(o) && ['elaboracao', 'revisao', 'aprovado'].indexOf(o.rel) >= 0 ? w.by : '', E = svyIsDoc() && S.role !== 'viewer' && !lockedBy && o.rel !== 'emitido' && (o.rel !== 'revisao' || svyIsGestor()), r = svyReport(o), ves = svyHasShip(o);
   add(root, el('div', { class: 'svy-back' }, el('button', { class: 'btn sm', on: { click: function () { SVY.os = null; renderSvy(); sideSync(); } } }, ic('arrow-left'), document.createTextNode(' Fechamento')),
     el('span', { class: 'sub', text: 'OS ' + o.num }), svyStChip(o), svyRelChip(o), svyVisible(o) ? el('button', { class: 'btn sm', on: { click: function () { SVY.tab = 'ops'; svyOpen(o.id, 'sof'); } } }, ic('clipboard'), document.createTextNode(' Ver no operacional')) : null));
   add(root, el('div', { class: 'pg-h' }, el('div', {}, el('div', { class: 'pg-k', text: 'Documentação · ' + r.svc }), el('h1', { text: o.cliente + ' · ' + (ves ? 'M/V ' + o.navio : o.local) }),
     el('div', { class: 'pg-sub', text: [o.escopo, 'Campo: ' + (o.st === 'concluida' ? 'concluído em ' + (o.fimCampo || '') + (o.fimPor ? ' por ' + o.fimPor : '') : (SVY_ST[o.st] || [''])[0].toLowerCase()), 'Equipe: ' + (o.equipe || []).join(', ')].join(' · ') })),
     el('div', { class: 'pg-act' }, el('span', { class: 'chip ' + (r.miss.length ? 'warn' : 'ok'), text: r.miss.length ? r.miss.length + ' pendência(s)' : 'pronto para emitir' }),
-      E && o.rel === 'fechar' ? el('button', { class: 'btn sm', on: { click: function () { o.rel = 'revisao'; o.revPor = svyMe(); svySave(true); renderSvy(); sideSync(); } } }, document.createTextNode('Mandar para revisão')) : null,
-      E && o.rel !== 'emitido' && o.rel !== 'aguardando' ? el('button', { class: 'btn primary sm', on: { click: function () { confirmBox('Emitir relatório', r.miss.length ? 'Ainda há ' + r.miss.length + ' pendência(s). Emitir mesmo assim?' : 'Marcar o relatório como emitido?', 'Emitir', function () { o.rel = 'emitido'; o.emitido = svyNow(); o.emitidoPor = svyMe(); svySave(true); renderSvy(); sideSync(); try { bellPaint(); } catch (e) { } }); } } }, ic('check'), document.createTextNode(' Emitir')) : null,
-      E && o.rel === 'emitido' ? el('button', { class: 'btn sm', on: { click: function () { o.rel = 'revisao'; svySave(true); renderSvy(); sideSync(); } } }, document.createTextNode('Reabrir')) : null)));
+      svyDocActions(o))));
+  if (lockedBy) add(root, el('div', { class: 'svy-lock' }, ic('pencil'), el('span', {}, el('b', { text: lockedBy }), document.createTextNode(' está fazendo este relatório desde ' + String(w.at || '').slice(0, 16) + '. Você está só lendo; se precisar, use "Assumir mesmo assim".'))));
+  var fl = svyDocPrazo(o); if (fl && ['fechar', 'elaboracao'].indexOf(o.rel) >= 0) add(root, el('div', { class: 'svy-alert ' + (fl.d < 0 ? 'bad' : 'warn'), style: fl.d > 1 ? 'display:none' : '' }, el('span', { text: fl.d < 0 ? 'Prazo do relatório venceu há ' + Math.abs(fl.d) + ' dia(s).' : 'Prazo do relatório: ' + (fl.d === 0 ? 'hoje' : 'amanhã') + '.' })));
   if (o.rel === 'aguardando') add(root, el('div', { class: 'ro-banner', text: 'O campo ainda não terminou (' + (SVY_ST[o.st] || [''])[0].toLowerCase() + '). Você já pode adiantar os dados do relatório; SOF, fotos e volumes vão chegando conforme a equipe registra.' }));
   var tabs = [['pend', 'Pendências', String(r.miss.length)], ['dad', 'Dados do relatório'], ['sof', 'SOF', String((o.sof || []).length)], ['seq', 'Volumes e avarias', String((o.vols || []).length)], ['fot', 'Fotos', String((o.fotos || []).filter(function (p) { return p.inc !== false; }).length)], ['docs', 'Documentos', String((o.docs || []).length)], ['rep', 'Reports do campo', String((o.msgs || []).length)], ['pre', 'Prévia e PDF']];
   SVY.dt = SVY.dt || 'pend';
   add(root, el('div', { class: 'lu-kinds' }, tabs.map(function (t) { return el('button', { class: SVY.dt === t[0] ? 'on' : '', on: { click: function () { SVY.dt = t[0]; renderSvy(); } } }, document.createTextNode(t[1]), t[2] ? el('span', { text: t[2] }) : null); })));
   var pane = el('div', { class: 'pg-pane' }); add(root, pane);
   if (SVY.dt === 'pend') {
+    if (w.hist.length) add(pane, el('div', { class: 'panel2', style: 'margin-bottom:12px' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Histórico do relatório' })), el('div', { class: 'panel2-b' }, el('div', { class: 'svy-tl' }, w.hist.slice().reverse().map(function (h) { return el('div', { class: 'svy-tl-i' }, el('b', { text: h.at.slice(0, 5) + ' ' + h.at.slice(11, 16) }), el('span', { text: h.acao + ' · ' + h.by + (h.obs ? ' — ' + h.obs : '') })); })))));
     add(pane, el('div', { class: 'panel2', style: 'margin-bottom:12px' }, el('div', { class: 'panel2-h' }, el('b', { text: r.miss.length ? 'O que falta' : 'Tudo certo' })), el('div', { class: 'panel2-b' }, r.miss.length ? r.miss.map(function (m) { return el('div', { class: 'svy-miss', text: '• ' + m }); }) : el('div', { class: 'sub', text: 'Nenhuma pendência. Confira a prévia e gere o PDF.' }))));
     add(pane, el('div', { class: 'panel2' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Estrutura do relatório' })), el('div', { class: 'panel2-b' }, el('ol', { style: 'margin:0;padding-left:20px' }, r.sec.map(function (x) { return el('li', { text: x.t + (x.ph && x.ph.length ? ' (' + x.ph.length + ' fotos)' : '') }); })))));
   } else if (SVY.dt === 'dad') svyTRel(pane, o, 'dad');
@@ -14709,11 +14833,11 @@ function svySections() {
     { k: 'main', items: [{ id: 'svyhome', t: 'Meus afazeres', ic: 'check', go: { svy: 'painel' }, badge: function () { return svyTasks(true).filter(function (x) { return x.s === 'late'; }).length; }, bad: true }] },
     g ? { k: 'ges', h: 'Gestão', items: [{ id: 'svyprog', t: 'Programação', ic: 'list', go: { svy: 'prog' }, badge: function () { return svyCount('prev'); } }] } : null,
     pp !== 'documental' || g ? { k: 'op', h: 'Operacional', items: [{ id: 'svyops', t: g ? 'Operações' : 'Minhas operações', ic: 'clipboard', go: { svy: 'ops' }, badge: function () { return svyCount('and'); } }] } : null,
-    d ? { k: 'doc', h: 'Documentação', items: [{ id: 'svydoc', t: 'Fechamento', ic: 'file', go: { svy: 'doc' }, badge: function () { return svyCount('doc'); }, bad: true }] } : null,
+    d ? { k: 'doc', h: 'Documentação', items: [{ id: 'svydoc', t: 'Controle de relatórios', ic: 'file', go: { svy: 'doc' }, badge: function () { return svyD().os.filter(function (o) { return o.rel === 'fechar' || (o.rel === 'revisao' && svyIsGestor()); }).length; }, bad: true }] } : null,
     g ? { k: 'fin', h: 'Financeiro', items: [{ id: 'svyfin-geral', t: 'Visão geral', ic: 'dollar', go: { svy: 'fin', ft: 'geral' } }, { id: 'svyfin-ops', t: 'Operações', ic: 'clipboard', go: { svy: 'fin', ft: 'ops' } },
       { id: 'svyfin-rec', t: 'A receber', ic: 'arrow-down', go: { svy: 'fin', ft: 'rec' }, badge: function () { return svyLedger().filter(function (x) { return x.type === 'rec' && x.late; }).length; }, bad: true },
       { id: 'svyfin-pay', t: 'A pagar', ic: 'arrow-up', go: { svy: 'fin', ft: 'pay' }, badge: function () { return svyLedger().filter(function (x) { return x.type === 'pay' && x.late; }).length; }, bad: true },
-      { id: 'svyfin-prev', t: 'Previsão de caixa', ic: 'timer', go: { svy: 'fin', ft: 'prev' } }, { id: 'svyfin-drafts', t: 'Drafts e NF', ic: 'file', go: { svy: 'fin', ft: 'drafts' }, badge: function () { return svyDrafts().filter(function (d) { return d.st === 'aprovado' || svyLate(d); }).length; }, bad: true },
+      { id: 'svyfin-prev', t: 'Previsão de caixa', ic: 'timer', go: { svy: 'fin', ft: 'prev' } }, { id: 'svyfin-folha', t: 'Folha (PJ)', ic: 'users', go: { svy: 'fin', ft: 'folha' } }, { id: 'svyfin-drafts', t: 'Drafts e NF', ic: 'file', go: { svy: 'fin', ft: 'drafts' }, badge: function () { return svyDrafts().filter(function (d) { return d.st === 'aprovado' || svyLate(d); }).length; }, bad: true },
       { id: 'svyfin-fech', t: 'Prestações de contas', ic: 'users', go: { svy: 'fin', ft: 'fech' }, badge: function () { var n = 0; svyD().os.forEach(function (o) { svyFechPessoas(o).forEach(function (p) { if (svyFechR(o, p).st === 'enviado') n++; }); }); return n; }, bad: true }] } : null,
     g ? { k: 'adm', h: 'Administração', items: [{ id: 'svyeq', t: 'Equipe e perfis', ic: 'users', go: { svy: 'equipe' } }] } : null
   ].filter(Boolean);
@@ -14740,8 +14864,11 @@ function svyTasks(mine) {
       var nx = svyItems(o).filter(function (x) { return !(o.chk || {})[x.key]; }).slice(0, 2); nx.forEach(function (x) { push(o, 'ops', x.t, null, function () { svyOpen(o.id, 'cmp'); }, 'i'); });
     }
     // documental
-    if (o.rel === 'fechar') push(o, 'doc', 'Fechar e emitir o relatório', dmyMs(o.fimCampo || '') !== null ? dmyMs(o.fimCampo) + 48 * 36e5 : null, function () { svyOpenDoc(o.id); }, 'd');
-    if (o.rel === 'revisao') push(o, 'doc', 'Revisar o relatório', null, function () { svyOpenDoc(o.id); }, 'd');
+    var dw = o.docw || {}, dp = svyDocPrazo(o), dl = dp ? dp.lim : null, meNow = svyMe();
+    if (o.rel === 'fechar') push(o, 'doc', (dw.prio ? '★ ' : '') + 'Assumir o relatório (ninguém pegou ainda)', dl, function () { svyOpenDoc(o.id); }, 'd');
+    if (o.rel === 'elaboracao' && dw.by && brNorm(dw.by) === brNorm(meNow)) push(o, 'doc', 'Terminar o relatório e mandar para aprovação', dl, function () { svyOpenDoc(o.id); }, 'd');
+    if (o.rel === 'revisao' && (svyIsGestor() || (dw.rev && brNorm(dw.rev.para) === brNorm(meNow)))) push(o, 'doc', 'Aprovar o relatório' + (dw.prep ? ' de ' + dw.prep : ''), null, function () { svyOpenDoc(o.id); }, 'd');
+    if (o.rel === 'aprovado') push(o, 'doc', 'Enviar o relatório ao cliente', null, function () { svyOpenDoc(o.id); }, 'd');
     out.forEach(function (x) { if (x.o === o) x.place = place; });
   });
   if (mine) out = out.filter(function (x) { return x.who === 'g' ? g : x.who === 'd' ? (pp === 'documental' || g) : (svyIsMine(x.o) || (g && !mine)); });
@@ -14760,7 +14887,7 @@ function svyHome(root) {
   var stt = function (v, l, cls, ico, go) { return el('div', { class: 'stat ' + cls, style: 'cursor:pointer', on: { click: go } }, el('div', { class: 'stat-ic' }, ic(ico)), el('div', {}, el('div', { class: 'stat-l', text: l }), el('div', { class: 'stat-n', text: String(v) }))); };
   add(root, el('div', { class: 'stat-row' }, stt(gr.late.length, 'Atrasadas', gr.late.length ? 'c-red' : 'c-green', 'alert', function () { }), stt(gr.today.length, 'Para hoje', 'c-amber', 'timer', function () { }),
     stt(n('iniciada') + n('prevista'), 'Operações ativas', 'c-blue', 'clipboard', function () { SVY.tab = 'ops'; SVY.flt = 'and'; renderSvy(); sideSync(); }),
-    stt(svyD().os.filter(function (o) { return o.rel === 'fechar' || o.rel === 'revisao'; }).length, 'Relatórios a fechar', 'c-teal', 'file', function () { if (svyIsDoc()) { SVY.tab = 'doc'; SVY.df = 'fechar'; renderSvy(); sideSync(); } })));
+    stt(svyD().os.filter(function (o) { return ['fechar', 'elaboracao', 'revisao', 'aprovado'].indexOf(o.rel) >= 0; }).length, 'Relatórios em aberto', 'c-teal', 'file', function () { if (svyIsDoc()) { SVY.tab = 'doc'; SVY.df = 'ativos'; renderSvy(); sideSync(); } })));
   var areas = Object.keys(SVY_AREA).filter(function (k) { return T.some(function (x) { return x.a === k; }); });
   SVY.ha = areas.indexOf(SVY.ha) >= 0 ? SVY.ha : '';
   var col = el('div', { class: 'home-main' }), side = el('div', { class: 'home-side' });
@@ -14788,8 +14915,9 @@ function svyBell() {
   svyD().os.forEach(function (o) {
     var place = o.cliente + ' · ' + (svyHasShip(o) ? 'M/V ' + o.navio : o.local);
     if (svyIsMine(o) && !o.seen[me] && o.st !== 'concluida') out.push({ sev: 2, t: 'Nova operação para você', d: place + ' · ' + (o.inicio || ''), go: function () { svyOpen(o.id, 'cmp'); } });
-    if ((pp === 'documental' || g) && o.rel === 'fechar' && !o.seen[me]) out.push({ sev: 2, t: 'Campo concluído: relatório para fechar', d: place + (o.fimPor ? ' · por ' + o.fimPor : ''), go: function () { svyOpenDoc(o.id); } });
-    if (g && o.rel === 'emitido' && !o.seen[me]) out.push({ sev: 1, t: 'Relatório emitido', d: place + (o.emitidoPor ? ' · por ' + o.emitidoPor : ''), go: function () { svyOpenDoc(o.id); } });
+    if ((pp === 'documental' || g) && o.rel === 'fechar' && !o.seen[me]) out.push({ sev: 2, t: 'Campo concluído: relatório pendente (ninguém assumiu)', d: place + (o.fimPor ? ' · por ' + o.fimPor : ''), go: function () { svyOpenDoc(o.id); } });
+    if (g && o.rel === 'revisao' && !o.seen[me]) out.push({ sev: 2, t: 'Relatório aguardando sua aprovação', d: place + ((o.docw || {}).prep ? ' · feito por ' + o.docw.prep : ''), go: function () { svyOpenDoc(o.id); } });
+    if (g && o.rel === 'emitido' && !o.seen[me]) out.push({ sev: 1, t: 'Relatório enviado ao cliente', d: place + (o.emitidoPor ? ' · por ' + o.emitidoPor : ''), go: function () { svyOpenDoc(o.id); } });
   });
   svyTasks(true).filter(function (x) { return x.s === 'late'; }).forEach(function (x) { out.push({ sev: 1, t: x.t, d: x.o.num + ' · ' + x.place + ' · atrasada', go: x.go }); });
   return out.sort(function (a, b) { return b.sev - a.sev; });
@@ -14800,16 +14928,17 @@ function svyEquipe(root) {
   P.forEach(function (p, i) {
     var inp = function (k, ph) { var e = el('input', { class: 'in sm', value: p[k] || '', placeholder: ph, disabled: !E }); e.addEventListener('change', function () { p[k] = trim(e.value); svySave(); }); return e; };
     var sel = el('select', { class: 'in sm', disabled: !E }, [['gestor', 'Gestor'], ['inspetor', 'Inspetor (campo)'], ['documental', 'Documental'], ['leitura', 'Somente leitura']].map(function (x) { return el('option', { value: x[0], text: x[1] }); })); sel.value = p.papel || 'inspetor'; sel.addEventListener('change', function () { p.papel = sel.value; svySave(); });
-    add(tb, el('tr', {}, el('td', {}, inp('nome', 'nome como aparece na programação')), el('td', {}, inp('email', 'login (e-mail)')), el('td', {}, sel), el('td', { class: 'num', text: String(svyD().os.filter(function (o) { return (o.equipe || []).some(function (n) { return brNorm(n) === brNorm(p.nome); }) && o.st !== 'concluida'; }).length) }),
+    var pj = function (k, ph, w, num) { var e = el('input', { class: 'in sm' + (num ? ' num' : ''), value: p[k] != null ? (num ? String(p[k]).replace('.', ',') : p[k]) : '', placeholder: ph, disabled: !E, inputmode: num ? 'decimal' : 'text', style: 'width:' + w }); e.addEventListener('change', function () { p[k] = num ? (trim(e.value) ? brNum(e.value) : null) : trim(e.value); svySave(); }); return el('td', {}, e); };
+    add(tb, el('tr', {}, el('td', {}, inp('nome', 'nome como aparece na programação')), el('td', {}, inp('email', 'login (e-mail)')), el('td', {}, sel), pj('pjValor', '0,00', '110px', true), pj('pjDia', '5', '56px', true), pj('pjCnpj', '00.000.000/0001-00', '150px'), el('td', { class: 'num', text: String(svyD().os.filter(function (o) { return (o.equipe || []).some(function (n) { return brNorm(n) === brNorm(p.nome); }) && o.st !== 'concluida'; }).length) }),
       el('td', {}, E ? el('button', { class: 'iconbtn', on: { click: function () { P.splice(i, 1); svySave(); renderSvy(); } } }, ic('x')) : null)));
   });
   add(root, el('div', { class: 'panel2' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Equipe' }), el('div', { class: 'spacer' }), E ? el('button', { class: 'btn primary sm', on: { click: function () { P.push({ nome: '', email: '', papel: 'inspetor' }); svySave(); renderSvy(); } } }, ic('plus'), document.createTextNode(' Pessoa')) : null),
-    el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-sheet' }, el('thead', {}, el('tr', {}, ['Nome', 'Login', 'Perfil', 'Operações ativas', ''].map(function (h) { return el('th', { text: h }); }))), tb))));
+    el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-sheet' }, el('thead', {}, el('tr', {}, ['Nome', 'Login', 'Perfil', 'PJ · valor mensal', 'Dia pagto', 'CNPJ', 'Operações ativas', ''].map(function (h) { return el('th', { text: h }); }))), tb))));
 }
-// ---------------------------------------------------------------- FINANCEIRO: cada operação já nasce com a sua conta (horas e diárias saem do campo, despesas lançadas na hora com foto da nota)
+// ---------------------------------------------------------------- FINANCEIRO: cada operação já nasce com a sua conta (horas e períodos de 12 h saem do campo, despesas lançadas na hora com foto da nota)
 var SVY_DCATS = [['Combustível', 'fuel'], ['Pedágio', 'road'], ['Estacionamento', 'car'], ['Alimentação', 'food'], ['Hospedagem', 'bed'], ['Uber / táxi', 'car'], ['Passagem', 'plane'], ['Material / EPI', 'box'], ['Outros', 'dots']];
 var SVY_FST = { prev: ['Sem campo ainda', ''], aberto: ['Em aberto', 'warn'], conferido: ['Conferido', ''], faturado: ['Faturado', 'ok'], pago: ['Pago', 'ok'] };
-function svyFinCfg() { var c = svyD().cfg = svyD().cfg || {}; c.fin = c.fin || {}; var f = c.fin; if (f.diaria == null) f.diaria = 1200; if (f.hora == null) f.hora = 150; if (f.inclusas == null) f.inclusas = 8; if (f.km == null) f.km = 1.8; if (f.pagInsp == null) f.pagInsp = 350; return f; }
+function svyFinCfg() { var c = svyD().cfg = svyD().cfg || {}; c.fin = c.fin || {}; var f = c.fin; if (f.diaria == null) f.diaria = 1200; if (f.hora == null) f.hora = 150; if (f.inclusas == null) f.inclusas = 8; if (f.km == null) f.km = 1.8; if (f.pagInsp == null) f.pagInsp = 350; if (f.periodo == null) f.periodo = 12; return f; }
 function brl(n) { return 'R$ ' + (Math.round((+n || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function brNum(s) { s = String(s == null ? '' : s).replace(/[^\d,.\-]/g, ''); if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/,/g, ''); var n = parseFloat(s); return isNaN(n) ? 0 : n; }
 /** o que o campo já sabe: primeira chegada, última saída, dias em campo */
@@ -14820,12 +14949,13 @@ function svyFinOp(o) {
   var dias = {}; T.forEach(function (t) { var d = new Date(t); dias[d.getUTCFullYear() + '-' + d.getUTCMonth() + '-' + d.getUTCDate()] = 1; });
   var nd = Object.keys(dias).length, horas = ini != null && fim != null ? Math.max(0, (fim - ini) / 36e5) : 0;
   if (F.horasMan != null && F.horasMan !== '') horas = +F.horasMan; if (F.diasMan != null && F.diasMan !== '') nd = +F.diasMan;
-  var extra = Math.max(0, horas - nd * cfg.inclusas), km = (+F.kmIda || 0) + (+F.kmVolta || 0);
+  var hp = +cfg.periodo || 12, per = ini == null ? 0 : Math.max(nd, Math.ceil(horas / hp - 1e-6), 1); if (F.perMan != null && F.perMan !== '') per = +F.perMan;
+  var extra = 0, km = (+F.kmIda || 0) + (+F.kmVolta || 0);
   var D = F.desp || [], dRe = D.filter(function (d) { return d.reemb !== false; }).reduce(function (a, d) { return a + (+d.valor || 0); }, 0), dTot = D.reduce(function (a, d) { return a + (+d.valor || 0); }, 0), dInsp = D.filter(function (d) { return d.pago === 'inspetor'; }).reduce(function (a, d) { return a + (+d.valor || 0); }, 0);
   var dr = F.diaria != null && F.diaria !== '' ? +F.diaria : cfg.diaria, hr = F.hora != null && F.hora !== '' ? +F.hora : cfg.hora;
-  var serv = nd * dr + extra * hr, kmV = km * cfg.km, total = F.valorMan != null && F.valorMan !== '' ? +F.valorMan : serv + kmV + dRe;
+  var serv = per * dr, kmV = km * cfg.km, total = F.valorMan != null && F.valorMan !== '' ? +F.valorMan : serv + kmV + dRe;
   var st0 = F.st || (ini == null ? 'prev' : 'aberto');
-  return { ini: ini, fim: fim, horas: horas, dias: nd, extra: extra, km: km, kmV: kmV, dr: dr, hr: hr, serv: serv, desp: dTot, despRe: dRe, reembInsp: dInsp, total: total, st: st0, nf: F.nf || '', insp: nd * cfg.pagInsp + dInsp };
+  return { ini: ini, fim: fim, horas: horas, dias: nd, per: per, hp: hp, extra: extra, km: km, kmV: kmV, dr: dr, hr: hr, serv: serv, desp: dTot, despRe: dRe, reembInsp: dInsp, total: total, st: st0, nf: F.nf || '', insp: dInsp };
 }
 function svyDespDlg(o, d0) {
   var E = S.role !== 'viewer', d = d0 ? JSON.parse(JSON.stringify(d0)) : { cat: 'Alimentação', pago: 'inspetor', reemb: true }, fotoId = d.foto || '';
@@ -14911,10 +15041,9 @@ function svyTFinConta(pane, o, compact) {
   var line = function (l, v, b) { return el('div', { class: 'svy-fl' + (b ? ' b' : '') }, el('span', { text: l }), el('b', { text: v })); };
   add(pane, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { class: 'svy-cap', text: 'Parâmetros da cobrança' }), el('span', { class: 'sub', text: 'calculados do campo · ajuste o que precisar' })),
     el('div', { class: 'panel2-b' }, el('div', { class: 'svy-fin' + (compact ? ' cp' : '') },
-      el('div', {}, line('Em campo', f.ini != null ? svyHm(svyNowFromMs(f.ini)) + ' → ' + svyHm(svyNowFromMs(f.fim)) : '—'), line('Horas', f.horas.toFixed(1).replace('.', ',') + ' h'), line('Diárias', String(f.dias)), line('Horas extras (acima de ' + cfg.inclusas + ' h/dia)', f.extra.toFixed(1).replace('.', ',') + ' h'),
-        line('Serviço (' + f.dias + ' × ' + brl(f.dr) + ' + ' + f.extra.toFixed(1).replace('.', ',') + ' h × ' + brl(f.hr) + ')', brl(f.serv)), line('Deslocamento (' + f.km + ' km × ' + brl(cfg.km) + ')', brl(f.kmV)), line('Despesas reembolsáveis', brl(f.despRe)), line('Total a faturar', brl(f.total), true),
-        line('Pagar ao inspetor (diárias + reembolsos)', brl(f.insp))),
-      el('div', {}, el('div', { class: 'grid g2' }, num('kmIda', 'Km ida', '0'), num('kmVolta', 'Km volta', '0'), num('diaria', 'Diária deste cliente', brl(cfg.diaria)), num('hora', 'Hora extra', brl(cfg.hora)), num('horasMan', 'Corrigir horas', f.horas.toFixed(1).replace('.', ',')), num('diasMan', 'Corrigir diárias', String(f.dias)), num('valorMan', 'Valor fechado (opcional)', 'calculado')),
+      el('div', {}, line('Em campo', f.ini != null ? svyHm(svyNowFromMs(f.ini)) + ' → ' + svyHm(svyNowFromMs(f.fim)) : '—'), line('Horas em campo', f.horas.toFixed(1).replace('.', ',') + ' h'), line('Períodos de ' + f.hp + ' h', String(f.per)),
+        line('Serviço (' + f.per + ' período(s) × ' + brl(f.dr) + ')', brl(f.serv)), line('Deslocamento (' + f.km + ' km × ' + brl(cfg.km) + ')', brl(f.kmV)), line('Despesas reembolsáveis', brl(f.despRe)), line('Total a faturar', brl(f.total), true)),
+      el('div', {}, el('div', { class: 'grid g2' }, num('kmIda', 'Km ida', '0'), num('kmVolta', 'Km volta', '0'), num('diaria', 'Valor do período (este cliente)', brl(cfg.diaria)), num('horasMan', 'Corrigir horas', f.horas.toFixed(1).replace('.', ',')), num('perMan', 'Corrigir períodos', String(f.per)), num('valorMan', 'Valor fechado (opcional)', 'calculado')),
         compact ? null : el('label', { class: 'lu-lbl', style: 'margin-top:10px', text: 'Situação' }), compact ? null : st, compact ? null : el('div', { class: 'f', style: 'margin-top:8px' }, el('label', { text: 'NF de serviço' }), nf))))));
 }
 function svyNowFromMs(t) { if (t == null) return ''; var d = new Date(t); return pad2(d.getUTCDate()) + '/' + pad2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()); }
@@ -14926,11 +15055,10 @@ function svyDrTot(d) { return (d.itens || []).reduce(function (a, x) { return a 
 function svyDrOf(o) { return svyDrafts().filter(function (d) { return d.st !== 'recusado' && (d.os || []).indexOf(o.id) >= 0; })[0] || null; }
 function svyDd(s) { return String(s || '').slice(0, 5); }
 function svyCityShort(o) { return (o.cidade || '').replace(/\s*\(.*\)/, '').trim(); }
-/** monta as linhas do draft a partir do que o campo registrou (diárias, horas extras, km, despesas reembolsáveis agrupadas) */
+/** monta as linhas do draft a partir do que o campo registrou (períodos de 12 h, km, despesas reembolsáveis agrupadas) */
 function svyDrLines(o) {
   var f = svyFinOp(o), L = [], w = svyOpWord(o).toUpperCase(), dia = f.ini != null ? svyNowFromMs(f.ini).slice(0, 5) : String(o.inicio || '').slice(0, 5), onde = (o.local || svyCityShort(o) || '').split(/\s[–-]\s/)[0];
-  L.push({ qtd: f.dias || 1, desc: 'ATENDIMENTO - ' + w + ' - ' + dia + ' (' + onde + ')', unit: f.dr, os: o.id });
-  if (f.extra > 0.25) L.push({ qtd: Math.round(f.extra * 10) / 10, desc: 'HORAS EXTRAS - ' + w + ' - ' + dia, unit: f.hr, os: o.id });
+  L.push({ qtd: f.per || 1, desc: 'ATENDIMENTO - ' + w + ' - ' + dia + ' (' + onde + ')' + (f.per > 1 ? ' - ' + f.per + ' PERÍODOS DE ' + f.hp + 'H' : ''), unit: f.dr, os: o.id });
   if (f.km) L.push({ qtd: f.km, desc: 'DESLOCAMENTO (KM RODADO) - ' + dia, unit: svyFinCfg().km, os: o.id });
   var G = {}; (((o.fin || {}).desp) || []).filter(function (d) { return d.reemb !== false; }).forEach(function (d) { var k = d.cat; (G[k] = G[k] || []).push(d); });
   Object.keys(G).forEach(function (k) { var X = G[k], ds = X.map(function (d) { return svyDd(d.at); }).filter(Boolean).sort(), per = ds[0] === ds[ds.length - 1] ? ds[0] : ds[0] + ' A ' + ds[ds.length - 1];
@@ -14945,7 +15073,7 @@ function svyDrNew(cli) {
   var cs = el('div', { class: 'svy-sel' }), list = el('div', { class: 'svy-drpick' });
   var paint = function () { cs.innerHTML = ''; clis.forEach(function (x) { add(cs, el('button', { type: 'button', class: x === c ? 'on' : '', text: x, on: { click: function () { c = x; pick = {}; paint(); } } })); });
     list.innerHTML = ''; ops.filter(function (o) { return o.cliente === c; }).forEach(function (o) { if (pick[o.id] == null) pick[o.id] = true; var f = svyFinOp(o), cb = el('input', { type: 'checkbox', checked: pick[o.id] }); cb.addEventListener('change', function () { pick[o.id] = cb.checked; });
-      add(list, el('label', { class: 'svy-drpi' }, cb, el('div', { style: 'flex:1' }, el('b', { text: 'OS ' + o.num + ' · ' + svyOpWord(o) + ' · ' + svyPlace(o) }), el('div', { class: 'sub', text: (f.ini != null ? svyNowFromMs(f.ini).slice(0, 10) : '') + ' · ' + f.dias + ' diária(s) · despesas ' + brl(f.despRe) })), el('b', { text: brl(f.total) }))); }); };
+      add(list, el('label', { class: 'svy-drpi' }, cb, el('div', { style: 'flex:1' }, el('b', { text: 'OS ' + o.num + ' · ' + svyOpWord(o) + ' · ' + svyPlace(o) }), el('div', { class: 'sub', text: (f.ini != null ? svyNowFromMs(f.ini).slice(0, 10) : '') + ' · ' + f.per + ' período(s) · despesas ' + brl(f.despRe) })), el('b', { text: brl(f.total) }))); }); };
   paint();
   modal('Novo draft para o cliente', el('div', {}, el('label', { class: 'lu-lbl', text: 'Cliente' }), cs, el('label', { class: 'lu-lbl', style: 'margin-top:12px', text: 'Operações (as linhas saem do campo e das despesas)' }), list),
     [{ t: 'Cancelar' }, { t: 'Gerar draft', cls: 'primary', fn: function () {
@@ -15045,17 +15173,17 @@ function svyFin(root) {
   if (SVY.dr) { var dd = svyDrafts().filter(function (x) { return x.id === SVY.dr; })[0]; if (dd) return svyDrPage(root, dd); SVY.dr = null; }
   var ft = SVY.ft || 'geral', L = svyLedger(), DR = svyDrafts(), OS = (svyD().os || []).filter(function (o) { return o.st !== 'cancelada'; });
   var T = { geral: ['Visão geral', 'Quanto entra, quanto sai e o resultado de cada operação'], rec: ['A receber', 'Drafts aprovados, NFs na rua, devoluções da equipe e outras receitas'], pay: ['A pagar', 'Diárias, reembolsos à equipe e as despesas gerais da empresa'], prev: ['Previsão de caixa', 'Entradas e saídas futuras pelo vencimento'],
-    ops: ['Operações', 'Financeiro de cada operação: previsto, receita, custo e margem'], drafts: ['Drafts e NF', 'Do draft para o cliente até a NF paga'], fech: ['Prestações de contas', 'Adiantamentos, gastos e saldos da equipe'] }[ft] || ['Financeiro', ''];
+    ops: ['Operações', 'Financeiro de cada operação: previsto, receita, custo e margem'], folha: ['Folha (PJ)', 'Prestadores PJ, sem encargos: competência, NF do prestador e pagamento'], drafts: ['Drafts e NF', 'Do draft para o cliente até a NF paga'], fech: ['Prestações de contas', 'Adiantamentos, gastos e saldos da equipe'] }[ft] || ['Financeiro', ''];
   svyFinHero(root, T[0], T[1]);
-  ({ geral: function () { svyFinGeral(root, L); }, rec: function () { svyFinList(root, L, 'rec'); }, pay: function () { svyFinList(root, L, 'pay'); }, prev: function () { svyFinPrev(root, L); }, ops: function () { svyFinOpsList(root, L); }, drafts: function () { svyFinDrafts(root, DR); }, fech: function () { svyFinFech(root, DR, OS); } }[ft] || function () { svyFinGeral(root, L); })();
+  ({ geral: function () { svyFinGeral(root, L); }, rec: function () { svyFinList(root, L, 'rec'); }, pay: function () { svyFinList(root, L, 'pay'); }, prev: function () { svyFinPrev(root, L); }, ops: function () { svyFinOpsList(root, L); }, folha: function () { svyFinFolha(root, L); }, drafts: function () { svyFinDrafts(root, DR); }, fech: function () { svyFinFech(root, DR, OS); } }[ft] || function () { svyFinGeral(root, L); })();
 }
 // ================================================================ LIVRO-CAIXA (fonte única do dinheiro da empresa)
 // Tudo que entra e sai vira um lançamento. Os lançamentos automáticos nascem dos registros da operação
-// (drafts/NF, despesas, adiantamentos, prestações de contas, diárias da equipe); os manuais são os gastos
+// (drafts/NF, despesas, adiantamentos, prestações de contas, folha PJ); os manuais são os gastos
 // gerais da empresa (aluguel, impostos, software…), com ou sem operação. A baixa (pago/recebido) de um
 // lançamento automático fica em D.baixas[id], para o registro de origem continuar intocado.
 var SVY_LCAT_REC = ['Serviço de survey', 'Reembolso de despesas', 'Devolução de adiantamento', 'Outras receitas'];
-var SVY_LCAT_PAY = ['Diárias da equipe', 'Adiantamento', 'Reembolso à equipe', 'Despesa da operação', 'Aluguel', 'Impostos', 'Salários e encargos', 'Software e sistemas', 'Veículos', 'Contador', 'Outras despesas'];
+var SVY_LCAT_PAY = ['Adiantamento', 'Reembolso à equipe', 'Despesa da operação', 'Aluguel', 'Impostos', 'Salários e encargos', 'Software e sistemas', 'Veículos', 'Contador', 'Outras despesas'];
 /** leitura sem efeito colateral (não cria registro) */
 function svyFechR(o, nome) { var F = (o.fin || {}).fech || {}; return F[brNorm(nome)] || { nome: nome, st: 'aberto', hist: [] }; }
 function svyLancs() { var D = svyD(); D.lanc = D.lanc || []; D.baixas = D.baixas || {}; return D.lanc; }
@@ -15074,9 +15202,8 @@ function svyLedger() {
     svyFechPessoas(o).forEach(function (n) { var fe = svyFechR(o, n), sd = svySaldo(o, n), id = 'fe:' + o.id + ':' + brNorm(n); if (Math.abs(sd.saldo) < 0.01 || (fe.st !== 'aprovado' && fe.st !== 'liquidado' && fe.st !== 'enviado')) return;
       var liq = fe.liq, done = fe.st === 'liquidado', at = (fe.hist.filter(function (h) { return /Aprovado|Enviado/.test(h.acao); }).slice(-1)[0] || {}).at || today;
       push({ id: id, type: sd.saldo < 0 ? 'pay' : 'rec', src: 'prestacao', os: o.id, cat: sd.saldo < 0 ? 'Reembolso à equipe' : 'Devolução de adiantamento', party: n, desc: 'Prestação de contas · ' + tag + (fe.st === 'enviado' ? ' · a aprovar' : ''), amount: Math.abs(sd.saldo), due: svyAddDays(at, 5), st: done ? 'done' : 'open', doneAt: liq ? svyDay(liq.at) : '', doneAmt: liq ? liq.valor : 0, prev: fe.st === 'enviado', ref: { os: o.id, pessoa: n } }); });
-    var f = svyFinOp(o); if (f.ini != null) (o.equipe || []).forEach(function (n) { var dd = svyNowFromMs(f.fim).slice(0, 10);
-      push({ id: 'dia:' + o.id + ':' + brNorm(n), type: 'pay', src: 'diaria', os: o.id, cat: 'Diárias da equipe', party: n, desc: f.dias + ' diária(s) × ' + brl(cfg.pagInsp) + ' · ' + tag, amount: f.dias * cfg.pagInsp, due: svyAddDays(svyMonthEnd(dd), 5), st: 'open', ref: { os: o.id } }); });
   });
+  var FO = svyFolhas(); Object.keys(FO).forEach(function (c) { var F = FO[c]; F.linhas.forEach(function (x) { push({ id: 'fo:' + c + ':' + brNorm(x.pessoa), type: 'pay', src: 'folha', os: '', cat: 'Folha (PJ)', party: x.pessoa, desc: 'Folha PJ · competência ' + c + (x.nf ? ' · NF ' + x.nf : ' · aguardando NF do prestador'), amount: svyFoTot(x), due: svyFoDue(c, x.dia), st: 'open', prev: F.st === 'rascunho', doc: x.nf ? 'NF ' + x.nf : '' }); }); });
   svyLancs().forEach(function (x) { var y = Object.assign({}, x); y.auto = false; L.push(y); });
   L.forEach(function (x) { var t = dmyMs(String(x.due || '').slice(0, 10) + ' 23:59'); x.late = x.st !== 'done' && !x.prev && t != null && t < dmyMs(svyNow()); });
   return L;
@@ -15161,6 +15288,9 @@ function svyFinGeral(root, L) {
     svyKpiSm(c('aprovado'), 'NF a emitir', 'aprovados pelo cliente', 'bad', go('drafts')), svyKpiSm(c('nf'), 'Na rua', 'NF emitida, a receber', 'blue', go('rec')), svyKpiSm(pend.length, 'Prestações a aprovar', 'enviadas pela equipe', 'warn', go('fech')), svyKpiSm(venc.length, 'Contas vencidas', venc.filter(function (x) { return x.type === 'rec'; }).length + ' a receber · ' + venc.filter(function (x) { return x.type === 'pay'; }).length + ' a pagar', 'bad', go('pay'))));
   DR.filter(svyLate).forEach(function (d) { add(root, el('div', { class: 'svy-alert bad' }, el('span', {}, el('b', { text: d.cliente }), document.createTextNode(' · NF ' + d.nf + ' venceu em ' + d.venc + ' e ainda não foi paga (' + brl(svyDrTot(d)) + ').')), el('button', { class: 'btn sm', text: 'Ver draft', on: { click: function () { SVY.dr = d.id; renderSvy(); } } }))); });
   pend.slice(0, 3).forEach(function (x) { var sd = svySaldo(x[0], x[1]); add(root, el('div', { class: 'svy-alert warn' }, el('span', {}, el('b', { text: x[1] }), document.createTextNode(' enviou a prestação de contas da OS ' + x[0].num + ' · saldo ' + (sd.saldo < 0 ? 'a receber ' : 'a devolver ') + brl(Math.abs(sd.saldo)) + '.')), el('button', { class: 'btn primary sm', text: 'Conferir', on: { click: function () { SVY.finP = x[1]; SVY.fot = 'pc'; svyOpen(x[0].id, 'fin'); } } }))); });
+  var cp = SVY.dreC || svyComp(0), dre = svyDre(cp), dl = function (l, v, cls) { return el('div', { class: 'svy-fl' + (cls ? ' ' + cls : '') }, el('span', { text: l }), el('b', { class: v < 0 ? 'svy-neg' : '', text: brl(v) })); };
+  add(root, el('div', { class: 'panel2 svy-cs', style: 'margin-top:14px' }, el('div', { class: 'panel2-h' }, el('b', { class: 'svy-cap', text: 'Resultado do mês (competência)' }), el('div', { class: 'spacer' }), el('div', { class: 'svy-ptabs' }, el('button', { text: '‹', on: { click: function () { SVY.dreC = svyCompShift(cp, -1); renderSvy(); } } }), el('button', { class: 'on', text: cp }), el('button', { text: '›', on: { click: function () { SVY.dreC = svyCompShift(cp, 1); renderSvy(); } } }))),
+    el('div', { class: 'panel2-b svy-dre' }, dl('(+) Receita de serviços (NF emitida no mês)', dre.rec), dl('(−) Despesas das operações', -dre.op), dl('(−) Folha PJ', -dre.fol), dl('(−) Despesas gerais da empresa', -dre.ger), dl('(=) Resultado', dre.res, 'b'))));
   var WK = svyWeeks(L, 8);
   var R = OS.filter(function (o) { return svyFinOp(o).ini != null; }).map(function (o) { return [o, svyOpRes(o)]; });
   add(root, el('div', { class: 'svy-pp svy-pp-even', style: 'margin-top:14px' }, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { class: 'svy-cap', text: 'Fluxo previsto · próximas 8 semanas (BRL)' }), el('div', { class: 'spacer' }), el('button', { class: 'btn sm', text: 'Previsão completa', on: { click: go('prev') } })), el('div', { class: 'panel2-b' }, svyBars(WK))),
@@ -15170,10 +15300,10 @@ function svyFinGeral(root, L) {
   var prox = L.filter(function (x) { return x.st !== 'done'; }).sort(function (a, b) { return (dmyMs(String(a.due).slice(0, 10) + ' 00:00') || 0) - (dmyMs(String(b.due).slice(0, 10) + ' 00:00') || 0); }).slice(0, 8);
   add(root, el('div', { class: 'svy-kh' }, el('b', { class: 'svy-cap', text: 'Próximos vencimentos' })), svyLedTable(prox, { empty: 'Nada a vencer.' }));
 }
-/** resultado da operação: receita (draft ou estimada) × custo (despesas + diárias), recebido e situação */
+/** resultado da operação: receita (draft ou estimada) × custo direto (despesas), recebido e situação */
 function svyOpRes(o) {
   var f = svyFinOp(o), d = svyDrOf(o), cfg = svyFinCfg(), rec = d ? d.itens.filter(function (x) { return !x.os || x.os === o.id; }).reduce(function (a, x) { return a + (+x.qtd || 0) * (+x.unit || 0); }, 0) : f.total;
-  var cus = f.desp + f.dias * cfg.pagInsp * Math.max(1, (o.equipe || []).length), prev = svyLogTot(o), recebido = d && d.st === 'pago' ? rec : 0;
+  var cus = f.desp, prev = svyLogTot(o), recebido = d && d.st === 'pago' ? rec : 0;
   var fe = svyFechPessoas(o).map(function (n) { return svyFechR(o, n).st; }), allLiq = fe.length && fe.every(function (s) { return s === 'liquidado'; });
   var pill = (o.fin || {}).fechada ? ['Fechada', 'ok'] : d ? [SVY_DRST[d.st][0], SVY_DRST[d.st][1]] : ['Sem draft', 'warn'];
   return { f: f, d: d, rec: rec, cus: cus, mar: rec - cus, prev: prev, recebido: recebido, allLiq: allLiq, pill: pill, pronta: d && d.st === 'pago' && (allLiq || !fe.length) };
@@ -15217,16 +15347,14 @@ function svyTFin(pane, o) {
   var byCat = {}; D.forEach(function (d) { var k = svyCatMap(d.cat); byCat[k] = (byCat[k] || 0) + (+d.valor || 0); }); var prevCat = {}; LG.forEach(function (x) { var k = svyCatMap(x.cat); prevCat[k] = (prevCat[k] || 0) + (+x.qtd || 0) * (+x.unit || 0); });
   var cats = Object.keys(Object.assign({}, prevCat, byCat)), tb = el('tbody');
   cats.forEach(function (k) { var p = prevCat[k] || 0, a = byCat[k] || 0, dif = a - p; add(tb, el('tr', {}, el('td', { text: k }), el('td', { class: 'num', text: p ? brl(p) : '—' }), el('td', { class: 'num', text: a ? brl(a) : '—' }), el('td', { class: 'num' }, el('b', { class: dif > 0.5 && p ? 'svy-neg' : dif < -0.5 ? 'svy-pos' : '', text: p ? (dif > 0 ? '+ ' : '') + brl(dif) : '—' })))); });
-  var dia = f.dias * cfg.pagInsp * Math.max(1, (o.equipe || []).length);
-  add(tb, el('tr', {}, el('td', { text: 'Diárias da equipe (' + f.dias + ' × ' + Math.max(1, (o.equipe || []).length) + ' pessoa)' }), el('td', { class: 'num', text: '—' }), el('td', { class: 'num', text: brl(dia) }), el('td', {})));
-  var tp = Object.keys(prevCat).reduce(function (a, k) { return a + prevCat[k]; }, 0), ta = f.desp + dia;
+  var tp = Object.keys(prevCat).reduce(function (a, k) { return a + prevCat[k]; }, 0), ta = f.desp;
   var info = function (k, v) { return el('span', { class: 'svy-ii' }, el('em', { text: k }), document.createTextNode(v || '—')); };
   add(pane, el('div', { class: 'svy-ihead' }, info('Cliente', o.cliente), info(svyHasShip(o) ? 'Navio' : 'Local', svyHasShip(o) ? 'M/V ' + o.navio : o.local), info('Operação', svyOpWord(o) + ' · ' + (o.qtd || '')), info('Campo', f.ini != null ? svyNowFromMs(f.ini).slice(0, 16) + ' → ' + svyNowFromMs(f.fim).slice(11, 16) : 'não iniciado'), info('Equipe', (o.equipe || []).join(', '))));
   var main = el('div', {}, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { class: 'svy-cap', text: 'Custos · previsto × realizado' }), el('span', { class: 'sub', text: 'previsto na logística × gasto lançado' })),
       el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['Item', 'Previsto', 'Realizado', 'Diferença'].map(function (h, i) { return el('th', { text: h, class: i ? 'num' : '' }); }))), tb,
         el('tfoot', {}, el('tr', {}, el('td', {}, el('b', { text: 'Total' })), el('td', { class: 'num' }, el('b', { text: brl(tp) })), el('td', { class: 'num' }, el('b', { text: brl(ta) })), el('td', { class: 'num' }, el('b', { class: tp && ta > tp ? 'svy-neg' : '', text: tp ? (ta - tp > 0 ? '+ ' : '') + brl(ta - tp) : '—' }))))))),
     el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { class: 'svy-cap', text: 'Receita' }), el('span', { class: 'sub', text: r.d ? 'pelo ' + r.d.num : 'estimada pelo campo e pela tabela de preços' })),
-      el('div', { class: 'panel2-b' }, el('div', { class: 'svy-fl' }, el('span', { text: f.dias + ' diária(s) × ' + brl(f.dr) }), el('b', { text: brl(f.dias * f.dr) })), el('div', { class: 'svy-fl' }, el('span', { text: 'Horas extras (' + f.extra.toFixed(1).replace('.', ',') + ' h × ' + brl(f.hr) + ')' }), el('b', { text: brl(f.extra * f.hr) })),
+      el('div', { class: 'panel2-b' }, el('div', { class: 'svy-fl' }, el('span', { text: f.per + ' período(s) de ' + f.hp + ' h × ' + brl(f.dr) + ' (' + f.horas.toFixed(1).replace('.', ',') + ' h em campo)' }), el('b', { text: brl(f.serv) })),
         el('div', { class: 'svy-fl' }, el('span', { text: 'Deslocamento (' + f.km + ' km)' }), el('b', { text: brl(f.kmV) })), el('div', { class: 'svy-fl' }, el('span', { text: 'Despesas reembolsáveis' }), el('b', { text: brl(f.despRe) })), el('div', { class: 'svy-fl b' }, el('span', { text: r.d ? 'Valor do draft' : 'Receita estimada' }), el('b', { text: brl(r.rec) })))));
   svyTFinConta(main, o, true);
   var acts = el('div', { class: 'svy-tc-a' });
@@ -15255,7 +15383,7 @@ function svyFinFech(root, DR, OS) {
 }
 function svyFinCfgDlg() {
   var c = svyFinCfg(), F = {}, row = function (k, l) { F[k] = el('input', { class: 'in', inputmode: 'decimal', value: String(c[k]).replace('.', ',') }); return el('div', { class: 'f' }, el('label', { text: l }), F[k]); };
-  modal('Tabela de preços padrão', el('div', { class: 'grid g2' }, row('diaria', 'Diária de inspeção (R$)'), row('hora', 'Hora extra (R$)'), row('inclusas', 'Horas inclusas por diária'), row('km', 'R$ por km rodado'), row('pagInsp', 'Diária paga ao inspetor (R$)')),
+  modal('Tabela de preços padrão', el('div', {}, el('div', { class: 'sub', style: 'margin-bottom:10px', text: 'Cobrança por período (padrão 12 h), sem hora extra: 13 h em campo = 2 períodos.' }), el('div', { class: 'grid g2' }, row('diaria', 'Valor do período de inspeção (R$)'), row('periodo', 'Horas por período'), row('km', 'R$ por km rodado'))),
     [{ t: 'Cancelar' }, { t: 'Salvar', cls: 'primary', fn: function () { Object.keys(F).forEach(function (k) { c[k] = brNum(F[k].value); }); svySave(); renderSvy(); } }]);
 }
 function svyFinCsv(rows) {
@@ -15322,7 +15450,13 @@ function svyDemo() {
     itens: [{ qtd: 1, desc: 'ATENDIMENTO - CARGO CONDITION + CARREGAMENTO - ' + dd(-4).slice(0, 5) + ' (HITACHI GUARULHOS)', unit: 1200, os: hi.id }, { qtd: 1, desc: 'HORAS EXTRAS - ' + dd(-4).slice(0, 5), unit: 150, os: hi.id }, { qtd: 1, desc: 'UBER - (GUARULHOS) - ' + dd(-4).slice(0, 5), unit: 302.88, os: hi.id }],
     criado: dd(-4) + ' 21:00', by: 'Felipe Mangolini', hist: [{ at: dd(-4) + ' 21:00', by: 'Felipe Mangolini', acao: 'Draft criado' }, { at: dd(-3) + ' 09:00', by: 'Felipe Mangolini', acao: 'Enviado ao cliente para aprovação' }, { at: dd(-3) + ' 14:00', by: 'Felipe Mangolini', acao: 'Aprovado pelo cliente' }, { at: dd(-3) + ' 16:00', by: 'Felipe Mangolini', acao: 'NF 1287 emitida' }] }];
   hi.fin.st = 'faturado';
-  D.cfg.fin = { diaria: 900, hora: 150, inclusas: 8, km: 1.8, pagInsp: 350, caixa: 42000 };
+  D.cfg.fin = { diaria: 900, periodo: 12, km: 1.8, caixa: 42000 }; D.cfg.docPrazo = 3;
+  D.pessoas.push({ nome: 'Keyla Silva', email: '', papel: 'documental' }, { nome: 'Breno', email: '', papel: 'documental' });
+  [['João Bispo', 6500, '12.345.678/0001-90'], ['Marcelo Nascimento', 5200, '23.456.789/0001-01'], ['Rafael Moreira', 4800, ''], ['Vinicius Turra', 4800, ''], ['Thauan Ribeiro', 5000, ''], ['Keyla Silva', 4200, ''], ['Breno', 3900, '']].forEach(function (x) { var p = D.pessoas.filter(function (y) { return y.nome === x[0]; })[0]; if (p) { p.pjValor = x[1]; p.pjDia = 5; p.pjCnpj = x[2]; } });
+  var cPrev = (function () { var x = new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1)); return pad2(x.getUTCMonth() + 1) + '/' + x.getUTCFullYear(); })();
+  D.folhas = {}; D.folhas[cPrev] = { st: 'aprovada', criada: dd(-14), by: 'Felipe Mangolini', linhas: D.pessoas.filter(function (p) { return p.pjValor; }).map(function (p) { return { pessoa: p.nome, cnpj: p.pjCnpj || '', base: p.pjValor, adic: 0, desc: 0, obs: '', nf: String(400 + Math.floor(Math.random() * 90)), dia: 5 }; }) };
+  D.baixas = {}; D.folhas[cPrev].linhas.forEach(function (x) { D.baixas['fo:' + cPrev + ':' + brNorm(x.pessoa)] = { at: '05/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(), valor: x.base, by: 'Felipe Mangolini' }; });
+  hi.rel = 'elaboracao'; hi.docw = { by: 'Thauan Ribeiro', at: dd(-1) + ' 09:04', prep: 'Thauan Ribeiro', hist: [{ at: dd(-1) + ' 09:04', by: 'Thauan Ribeiro', acao: 'Assumiu o relatório', obs: '' }] };
   var me1 = function (k) { return dd(k).slice(3); };
   D.lanc = [{ id: 'l1', type: 'pay', src: 'manual', cat: 'Aluguel', os: '', party: 'Imobiliária Gonzaga', desc: 'Aluguel da sala · dezembro', amount: 3200, due: '05/' + me1(0), st: 'done', doneAt: '05/' + me1(0), doneAmt: 3200, by: 'Felipe Mangolini' },
     { id: 'l2', type: 'pay', src: 'manual', cat: 'Contador', os: '', party: 'Contabilidade Litoral', desc: 'Honorários', amount: 950, due: dd(3), st: 'open', by: 'Felipe Mangolini' },
@@ -15392,6 +15526,12 @@ function svyDemo() {
 .pg-act .btn.svy-ghost{background:transparent!important;border-color:rgba(255,255,255,.28)!important;color:#fff!important}.pg-act .btn.svy-teal{background:#3FC6B6!important;border-color:#3FC6B6!important;color:#0B2444!important;font-weight:700}.pg-act .btn.svy-teal .ic{color:#0B2444}
 @media(max-width:1100px){.svy-kbs{grid-template-columns:repeat(2,1fr)}.svy-kss{grid-template-columns:repeat(3,1fr)}.svy-split{grid-template-columns:1fr}}
 @media(max-width:600px){.svy-kbs{grid-template-columns:1fr}.svy-kss{grid-template-columns:repeat(2,1fr)}.svy-kb b{font-size:24px}.svy-bars-p i{width:8px}}
+.svy-lock{display:flex;align-items:center;gap:10px;border:1px solid #85B7EB;background:#E6F1FB;color:#0C447C;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px}.svy-lock .ic{width:18px;height:18px}
+.svy-who{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;font-size:13px}.svy-who-i{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:3px 10px 3px 3px;font-weight:600}
+.svy-who-i i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#17497F;color:#fff;display:grid;place-items:center;font-size:10.5px;font-weight:800}.svy-who-i.me{border-color:var(--accent)}.svy-who-i.me i{background:var(--accent)}
+.svy-rc td{white-space:nowrap;font-size:12.5px}.svy-rc tr.rc-red td{background:#FDECEC}.svy-rc tr.rc-blue td{background:#EAF2FD}.svy-rc tr.rc-green td{background:#EAF6EE}.svy-rc tr.rc-amber td{background:#FFF7E6}.svy-rc tr.rc-teal td{background:#E8F7F4}
+.svy-rc td:first-child{color:#B7791F;font-size:15px;text-align:center}.svy-pill.blue{background:#E6F1FB;color:#185FA5}.svy-warn{color:var(--warn)}
+.svy-sheet td.num,.svy-sheet td.num b{white-space:nowrap}.svy-dre .svy-fl{font-size:14px}.svy-dre .svy-fl.b{font-size:16px}
 .svy-sel{display:flex;flex-wrap:wrap;gap:6px}.svy-sel button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 13px;font:600 13px var(--font);color:var(--ink);cursor:pointer;min-height:38px}
 .svy-sel button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .svy-nf-b{margin-top:12px;width:100%;border:1.5px dashed var(--line);background:var(--surface-2);border-radius:12px;padding:8px;cursor:pointer}.svy-nf{min-height:84px;display:grid;place-items:center}.svy-nf img{max-height:180px;max-width:100%;border-radius:8px}.svy-nf .svy-sh-ic{display:flex;flex-direction:column;gap:4px;align-items:center;color:var(--accent);font-weight:600;font-size:13px}
