@@ -13635,10 +13635,14 @@ function svyOsDlg(o) {
   var st = el('select', { class: 'in' }, Object.keys(SVY_ST).map(function (k) { return el('option', { value: k, text: SVY_ST[k][0] }); })); st.value = x.st;
   add(grid, el('div', { class: 'f' }, el('label', { text: 'Equipe (inspetores)' }), eq, dl), el('div', { class: 'f' }, el('label', { text: 'Status' }), st));
   var obs = el('textarea', { class: 'in', rows: 4, placeholder: 'Instruções para a equipe (ex.: registrar o horário de coleta na área EP até a chegada no costado; foto dos manômetros; transportadora Tranziran). O assistente transforma isso em itens do checklist.' }); obs.value = x.obs || '';
+  var need = {}, needs = el('div', { class: 'svy-sel' }, ['Hotel', 'Carro / locação', 'Passagem aérea', 'Passagem de ônibus', 'Alimentação', 'Pedágio', 'Combustível', 'EPI / material'].map(function (c) { var have = !isNew && svyLog(o).itens.some(function (x) { return x.cat === c; }); if (have) need[c] = 1;
+    return el('button', { type: 'button', class: have ? 'on' : '', text: c, disabled: have, on: { click: function (e) { need[c] = !need[c]; e.currentTarget.classList.toggle('on', !!need[c]); } } }); }));
+  var adv = el('input', { class: 'in', inputmode: 'decimal', placeholder: '0,00 (opcional)' });
   var gen = el('label', { class: 'ev-chk' }, el('input', { type: 'checkbox', checked: isNew }), el('span', { text: isNew ? 'Gerar os volumes pela quantidade e pelos S/N' : 'Refazer a lista de volumes pela quantidade e pelos S/N (apaga os volumes atuais)' }));
   var files = el('input', { type: 'file', multiple: true }), fl = el('div', { class: 'sub' });
   files.addEventListener('change', function () { fl.textContent = files.files.length ? files.files.length + ' arquivo(s): ' + [].map.call(files.files, function (f) { return f.name; }).join(', ') : ''; });
   var body = el('div', {}, grid, el('label', { class: 'lu-lbl', text: 'Instruções / observações' }), obs, gen,
+    el('label', { class: 'lu-lbl', text: 'O que a operação vai precisar (vai para a logística e o financeiro)' }), needs, el('div', { class: 'f', style: 'margin-top:8px;max-width:260px' }, el('label', { text: 'Adiantamento por inspetor (R$)' }), adv),
     el('label', { class: 'lu-lbl', text: 'Anexos da operação (packing list, plano de carga, BL, invoice, desenhos…)' }), files, fl,
     el('div', { class: 'sub', style: 'margin-top:8px', text: 'Ao criar, a operação aparece para a equipe no Operacional e já fica aberta no Documental, que fecha o relatório depois do campo.' }));
   var btns = [{ t: 'Cancelar' }];
@@ -13647,6 +13651,8 @@ function svyOsDlg(o) {
     if (!trim(F.cliente.value) || !trim(F.escopo.value)) { toast('Informe cliente e escopo.', true); return false; }
     var v = {}; SVY_PF.forEach(function (f) { if (f[0] !== 'obs') v[f[0]] = trim(F[f[0]].value); }); v.obs = trim(obs.value); v.equipe = eq.value.split(',').map(trim).filter(Boolean); v.st = st.value; v.tipo = svyTipo(v.escopo);
     var tgt; if (isNew) { tgt = svyNew(v); } else { var newEq = v.equipe.filter(function (n) { return (o.equipe || []).indexOf(n) < 0; }); Object.assign(o, v); if (newEq.length) o.seen = {}; if ($('input', gen).checked) o.vols = svyVolsFrom(o.qtd, o.snpo); svyAdapt(o, false); tgt = o; }
+    var LG = svyLog(tgt).itens; Object.keys(need).forEach(function (c) { if (need[c] && !LG.some(function (x) { return x.cat === c; })) LG.push({ id: svyId(), cat: c, desc: '', qtd: 1, unit: null, st: 'reservar' }); });
+    var av = brNum(adv.value); if (av > 0) { tgt.fin = tgt.fin || {}; tgt.fin.adiant = tgt.fin.adiant || []; (tgt.equipe || []).forEach(function (n) { tgt.fin.adiant.push({ id: svyId(), pessoa: n, valor: av, forma: 'PIX', at: svyNow(), by: svyMe() }); }); }
     var fs = [].slice.call(files.files || []); svyAddFiles(tgt, fs, 'Programação').then(function () { svySave(true); renderSvy(); sideSync(); try { bellPaint(); } catch (e) { } toast(isNew ? 'Operação criada e enviada para a equipe e para o documental.' : 'Operação salva.'); });
   } });
   modal(isNew ? 'Lançar operação na programação' : 'Dados da operação', body, btns, true);
@@ -13757,7 +13763,7 @@ function svyOsPage(root, o) {
   var me0 = svyMe(), V0 = o.vols || [], open0 = (o.sof || []).filter(function (r) { return r.per && !r.b; }).length;
   var tabs = [['inst', 'Instruções', '', svyAcked(o)], ['docs', 'Documentos', String((o.docs || []).length), !!((o.docv || {})[me0]) || !(o.docs || []).length && svyAcked(o)], ['cmp', 'Campo', open0 ? open0 + ' em curso' : '', !!svyLogDone(o, 'fim')],
     ['vol', 'Volumes e fotos', String((o.fotos || []).length), V0.length && V0.every(function (v) { return v.pre || v.fim; })], ['grp', 'Reports', String((o.msgs || []).length), (o.msgs || []).length > 0 && !!svyLogDone(o, 'fim')], ['sof', 'SOF', String((o.sof || []).length), (o.sof || []).length > 0 && !open0 && !!svyLogDone(o, 'fim')],
-    ['chk', 'Checklist MIP', p.d + '/' + p.n, p.p === 100], ['mat', 'Materiais', String((o.mat || []).length), (o.mat || []).length > 0], ['fin', 'Despesas', ((o.fin || {}).desp || []).length ? brl(svyFinOp(o).desp) : '', ['faturado', 'pago'].indexOf((o.fin || {}).st) >= 0]];
+    ['chk', 'Checklist MIP', p.d + '/' + p.n, p.p === 100], ['mat', 'Materiais', String((o.mat || []).length), (o.mat || []).length > 0], ['fin', 'Prestação de contas', ((o.fin || {}).desp || []).length ? brl(svyFinOp(o).desp) : '', svyFech(o, svyMe()).st === 'liquidado']];
   var QB = null;
   add(root, el('div', { class: 'svy-steps' }, tabs.map(function (t, i) { return el('button', { class: (SVY.ot === t[0] ? 'on' : '') + (t[3] ? ' ok' : ''), on: { click: function () { SVY.ot = t[0]; renderSvy(); window.scrollTo(0, Math.min(window.scrollY, 200)); } } }, el('i', { text: t[3] ? '✓' : String(i + 1) }), el('span', { class: 'svy-st-t', text: t[1] }), t[2] && t[2] !== '0' ? el('em', { text: t[2] }) : null); })));
   if (['grp', 'vol', 'sof', 'chk'].indexOf(SVY.ot) >= 0) add(root, svyQuickBar(o, E));
@@ -14101,6 +14107,58 @@ function svyComposer(o, E) {
     el('div', { class: 'svy-cp-f' }, el('label', { class: 'ev-chk' }, withH, el('span', { text: 'pôr o horário na frente' })), hint, el('div', { class: 'spacer' }), el('a', { href: '#', text: 'só registrar', on: { click: function (e) { e.preventDefault(); send(false); } } })));
 }
 
+
+// ---------------------------------------------------------------- PLANEJAMENTO: logística e custos previstos já na nomeação (hotel, carro, passagem, adiantamento)
+var SVY_LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 332.9 64"><defs><linearGradient id="h2g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17497F"/><stop offset="1" stop-color="#0B2444"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="#17497F"/><path d="M19.5 40.5 L32 12.5 L44.5 40.5" fill="none" stroke="#fff" stroke-width="6.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.5 49.5 c3.08-2.3 6.17-2.3 9.25 0 s6.17 2.3 9.25 0 s6.17-2.3 9.25 0 s6.17 2.3 9.25 0" fill="none" stroke="#3FC6B6" stroke-width="4.6" stroke-linecap="round"/><path transform="translate(82 37) scale(0.46)" d="M2.2 0.0 27.700000000000003 -70.0H43.6L69.10000000000001 0.0H54.300000000000004L35.6 -54.1L16.8 0.0ZM13.4 -15.700000000000001 17.1 -26.6H53.1L56.7 -15.700000000000001Z M104.4 0.0V-58.7H84.0V-70.0H138.7V-58.7H118.3V0.0Z M158.2 0.0V-70.0H184.7Q193.2 -70.0 198.75 -67.1Q204.29999999999998 -64.2 207.04999999999998 -59.35Q209.79999999999998 -54.5 209.79999999999998 -48.5Q209.79999999999998 -42.900000000000006 207.14999999999998 -38.0Q204.49999999999997 -33.1 198.89999999999998 -30.150000000000002Q193.29999999999998 -27.200000000000003 184.59999999999997 -27.200000000000003H172.2V0.0ZM194.39999999999998 0.0 180.09999999999997 -30.700000000000003H195.29999999999998L210.39999999999998 0.0ZM172.2 -37.4H183.89999999999998Q189.79999999999998 -37.4 192.64999999999998 -40.3Q195.49999999999997 -43.2 195.49999999999997 -48.0Q195.49999999999997 -52.7 192.7 -55.5Q189.89999999999998 -58.300000000000004 183.79999999999998 -58.300000000000004H172.2Z M226.99999999999997 0.0 252.5 -70.0H268.4L293.9 0.0H279.09999999999997L260.4 -54.1L241.6 0.0ZM238.2 -15.700000000000001 241.89999999999998 -26.6H277.9L281.5 -15.700000000000001Z M344.5 1.2000000000000002Q333.99999999999994 1.2000000000000002 326.4 -3.35Q318.79999999999995 -7.9 314.69999999999993 -16.05Q310.59999999999997 -24.200000000000003 310.59999999999997 -34.9Q310.59999999999997 -45.6 314.69999999999993 -53.8Q318.79999999999995 -62.0 326.4 -66.6Q333.99999999999994 -71.2 344.5 -71.2Q357.2 -71.2 365.4 -64.80000000000001Q373.59999999999997 -58.400000000000006 375.59999999999997 -46.800000000000004H360.2Q359.0 -52.400000000000006 354.95 -55.45Q350.9 -58.5 344.29999999999995 -58.5Q338.2 -58.5 333.84999999999997 -55.650000000000006Q329.49999999999994 -52.800000000000004 327.19999999999993 -47.5Q324.9 -42.2 324.9 -34.9Q324.9 -27.6 327.19999999999993 -22.35Q329.49999999999994 -17.1 333.84999999999997 -14.25Q338.2 -11.4 344.29999999999995 -11.4Q350.9 -11.4 354.9 -14.25Q358.9 -17.1 360.2 -22.200000000000003H375.59999999999997Q373.59999999999997 -11.3 365.4 -5.050000000000001Q357.2 1.2000000000000002 344.5 1.2000000000000002Z M428.5 1.2000000000000002Q417.99999999999994 1.2000000000000002 410.4 -3.35Q402.79999999999995 -7.9 398.69999999999993 -16.05Q394.59999999999997 -24.200000000000003 394.59999999999997 -34.9Q394.59999999999997 -45.6 398.69999999999993 -53.8Q402.79999999999995 -62.0 410.4 -66.6Q417.99999999999994 -71.2 428.5 -71.2Q441.2 -71.2 449.4 -64.80000000000001Q457.59999999999997 -58.400000000000006 459.59999999999997 -46.800000000000004H444.2Q443.0 -52.400000000000006 438.95 -55.45Q434.9 -58.5 428.29999999999995 -58.5Q422.2 -58.5 417.84999999999997 -55.650000000000006Q413.49999999999994 -52.800000000000004 411.19999999999993 -47.5Q408.9 -42.2 408.9 -34.9Q408.9 -27.6 411.19999999999993 -22.35Q413.49999999999994 -17.1 417.84999999999997 -14.25Q422.2 -11.4 428.29999999999995 -11.4Q434.9 -11.4 438.9 -14.25Q442.9 -17.1 444.2 -22.200000000000003H459.59999999999997Q457.59999999999997 -11.3 449.4 -5.050000000000001Q441.2 1.2000000000000002 428.5 1.2000000000000002Z M476.29999999999995 0.0 501.79999999999995 -70.0H517.6999999999999L543.1999999999999 0.0H528.4L509.7 -54.1L490.9 0.0ZM487.49999999999994 -15.700000000000001 491.2 -26.6H527.1999999999999L530.8 -15.700000000000001Z" fill="#0B2444"/><text x="83.5" y="54" font-family="DM Sans, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="2.6" fill="#3E5C80">GESTÃO DE SURVEY</text></svg>';
+var SVY_LOGC = ['Hotel', 'Carro / locação', 'Passagem aérea', 'Passagem de ônibus', 'Combustível', 'Pedágio', 'Alimentação', 'Uber / táxi', 'EPI / material', 'Outros'];
+var SVY_LOGIC = { 'Hotel': 'bed', 'Carro / locação': 'car', 'Passagem aérea': 'plane', 'Passagem de ônibus': 'bus', 'Combustível': 'fuel', 'Pedágio': 'road', 'Alimentação': 'food', 'Uber / táxi': 'car', 'EPI / material': 'box', 'Outros': 'dots' };
+var SVY_LOGST = { reservar: ['A reservar', 'warn'], reservado: ['Reservado', 'ok'], na: ['Não precisa', ''] };
+function svyLog(o) { o.log = o.log || {}; o.log.itens = o.log.itens || []; return o.log; }
+function svyLogTot(o) { return svyLog(o).itens.reduce(function (a, x) { return a + (+x.qtd || 0) * (+x.unit || 0); }, 0); }
+function svyAdiant(o, nome) { return ((o.fin || {}).adiant || []).filter(function (a) { return !nome || brNorm(a.pessoa) === brNorm(nome); }); }
+function svyAdiantTot(o, nome) { return svyAdiant(o, nome).reduce(function (a, x) { return a + (+x.valor || 0); }, 0); }
+/** painel de logística (planilha): gestor edita; equipe vê o que foi reservado e o adiantamento */
+function svyLogPanel2(o) {
+  var g = svyIsGestor() && S.role !== 'viewer', L = svyLog(o).itens, tb = el('tbody');
+  L.forEach(function (x, i) {
+    var cell = function (k, w, num, ph) { if (!g) return el('td', { class: num ? 'num' : '', text: num ? (k === 'unit' ? (x[k] ? brl(x[k]) : '—') : String(x[k] || '')) : (x[k] || '') }); var e = el('input', { class: 'in sm' + (num ? ' num' : ''), value: x[k] != null ? (num && k === 'unit' ? String(x[k]).replace('.', ',') : x[k]) : '', placeholder: ph || '', inputmode: num ? 'decimal' : 'text', style: 'width:' + w }); e.addEventListener('change', function () { x[k] = num ? brNum(e.value) : trim(e.value); svySave(); renderSvy(); }); return el('td', {}, e); };
+    var cs = g ? el('select', { class: 'in sm' }, SVY_LOGC.map(function (c) { return el('option', { text: c }); })) : null; if (cs) { cs.value = x.cat; cs.addEventListener('change', function () { x.cat = cs.value; svySave(); }); }
+    var ss = g ? el('select', { class: 'in sm' }, Object.keys(SVY_LOGST).map(function (k) { return el('option', { value: k, text: SVY_LOGST[k][0] }); })) : null; if (ss) { ss.value = x.st || 'reservar'; ss.addEventListener('change', function () { x.st = ss.value; svySave(); renderSvy(); }); }
+    add(tb, el('tr', {}, el('td', {}, cs || el('b', { text: x.cat })), cell('desc', '100%', false, 'hotel, locadora, trecho, localizador…'), cell('qtd', '56px', true), cell('unit', '96px', true, '0,00'), el('td', { class: 'num' }, el('b', { text: brl((+x.qtd || 0) * (+x.unit || 0)) })),
+      el('td', {}, ss || el('span', { class: 'chip ' + SVY_LOGST[x.st || 'reservar'][1], text: SVY_LOGST[x.st || 'reservar'][0] })), el('td', {}, g ? el('button', { class: 'iconbtn', title: 'remover', on: { click: function () { L.splice(i, 1); svySave(); renderSvy(); } } }, ic('x')) : null)));
+  });
+  var me = svyMe(), ad = g ? svyAdiant(o) : svyAdiant(o, me);
+  var quick = g ? el('div', { class: 'svy-sel', style: 'padding:10px 14px;border-top:1px solid var(--line)' }, el('span', { class: 'sub', style: 'align-self:center;margin-right:4px', text: 'Adicionar:' }), SVY_LOGC.map(function (c) { return el('button', { type: 'button', text: '+ ' + c, on: { click: function () { L.push({ id: svyId(), cat: c, desc: '', qtd: 1, unit: null, st: 'reservar' }); svySave(); renderSvy(); } } }); })) : null;
+  return el('div', { class: 'panel2 svy-cs svy-acc-fin' }, el('div', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-amber' }, ic('dollar')), el('b', { text: 'Logística e custos previstos' }), el('span', { class: 'sub', text: L.length ? L.length + ' item(ns) · previsto ' + brl(svyLogTot(o)) : 'hotel, carro, passagem…' }), el('div', { class: 'spacer' }),
+      g ? el('button', { class: 'btn sm', on: { click: function () { svyAdiantDlg(o); } } }, ic('plus'), document.createTextNode(' Adiantamento')) : null),
+    L.length ? el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-sheet' }, el('thead', {}, el('tr', {}, ['Item', 'Detalhe', 'Qtd', 'Unitário', 'Total', 'Situação', ''].map(function (h) { return el('th', { text: h }); }))), tb)) : el('div', { class: 'empty2', text: g ? 'Nada previsto. Toque nos itens abaixo para montar a logística.' : 'Nenhuma logística prevista pelo gestor.' }),
+    quick,
+    ad.length ? el('div', { class: 'svy-adl' }, ad.map(function (a) { return el('div', { class: 'svy-adi' }, ic('dollar'), el('span', { text: 'Adiantamento ' + (g ? 'para ' + a.pessoa + ' ' : '') + '· ' + svyDay(a.at) + (a.forma ? ' · ' + a.forma : '') }), el('b', { text: brl(a.valor) }), g ? el('button', { class: 'iconbtn', title: 'remover', on: { click: function () { var A = o.fin.adiant; A.splice(A.indexOf(a), 1); svySave(); renderSvy(); } } }, ic('x')) : null); })) : null);
+}
+function svyAdiantDlg(o, pessoa) {
+  var eq = (o.equipe || []).length ? o.equipe : svyPessoas().map(function (p) { return p.nome; }), ps = el('select', { class: 'in' }, eq.map(function (n) { return el('option', { text: n }); })); if (pessoa) ps.value = pessoa;
+  var v = el('input', { class: 'in', inputmode: 'decimal', placeholder: '0,00', style: 'font:700 22px var(--font)' }), fm = 'PIX';
+  var fs = el('div', { class: 'svy-sel' }, ['PIX', 'Transferência', 'Dinheiro', 'Cartão corporativo'].map(function (x) { return el('button', { type: 'button', class: x === fm ? 'on' : '', text: x, on: { click: function () { fm = x; [].forEach.call(fs.children, function (b) { b.classList.toggle('on', b.textContent === x); }); } } }); }));
+  modal('Adiantamento para a operação', el('div', {}, el('div', { class: 'grid g2' }, el('div', { class: 'f' }, el('label', { text: 'Para' }), ps), el('div', { class: 'f' }, el('label', { text: 'Valor (R$)' }), v)), el('label', { class: 'lu-lbl', style: 'margin-top:10px', text: 'Forma' }), fs,
+    el('div', { class: 'sub', style: 'margin-top:10px', text: 'Entra no fechamento de contas do inspetor: no fim, o sistema mostra se ele devolve ou recebe a diferença.' })),
+    [{ t: 'Cancelar' }, { t: 'Lançar', cls: 'primary', fn: function () { var n = brNum(v.value); if (!(n > 0)) { toast('Informe o valor.', true); return false; } o.fin = o.fin || {}; o.fin.adiant = o.fin.adiant || []; o.fin.adiant.push({ id: svyId(), pessoa: ps.value, valor: n, forma: fm, at: svyNow(), by: svyMe() }); svySave(); renderSvy(); toast('Adiantamento de ' + brl(n) + ' para ' + ps.value + '.'); } }]);
+  setTimeout(function () { v.focus(); }, 60);
+}
+/** roteiro da operação a partir do MIP: o que fotografar, acompanhar e registrar em cada etapa */
+function svyRoteiro(o) {
+  var it = svyItems(o), F = [], by = {};
+  it.forEach(function (x) { var f = /^Volume /.test(x.fase) ? 'Cada volume' : x.fase; if (!by[f]) { by[f] = []; F.push(f); } if (f === 'Cada volume' && by[f].some(function (y) { return y.t === x.t; })) return; by[f].push(x); });
+  var K = { f: ['Foto', 'c-purple'], h: ['Horário', 'c-blue'], d: ['Dado', 'c-teal'], w: ['Grupo', 'c-green'] }, lash = /lash|pea[çc][aã]o|cinta|amarra|corrente|catraca|escora|calço|calco|fogueira|trilho/i;
+  var T = SVY_TYPES[o.tipo] || SVY_TYPES.LS, V = (o.vols || []).length;
+  var facts = el('div', { class: 'svy-facts' }, el('span', { class: 'svy-fact' }, ic('note'), document.createTextNode(T[0])), el('span', { class: 'svy-fact' }, ic(svyHasShip(o) ? 'ship' : 'anchor'), document.createTextNode(svyHasShip(o) ? 'Com navio · M/V ' + o.navio : 'Sem navio · ' + (o.local || 'local'))),
+    el('span', { class: 'svy-fact' }, ic('box'), document.createTextNode(V + ' volume(s)')), el('span', { class: 'svy-fact' }, ic('camera'), document.createTextNode(it.filter(function (x) { return x.k === 'f'; }).length + ' fotos MIP')),
+    el('span', { class: 'svy-fact' }, ic('timer'), document.createTextNode(it.filter(function (x) { return x.k === 'h'; }).length + ' horários')));
+  return el('details', { class: 'panel2 svy-cs svy-det', open: !svyIsGestor() && !svyAcked(o) }, el('summary', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-purple' }, ic('list')), el('b', { text: 'Roteiro da operação (MIP)' }), el('span', { class: 'sub', text: 'o que acompanhar, fotografar e registrar em cada etapa' })),
+    el('div', { class: 'panel2-b' }, facts, el('div', { class: 'svy-rot' }, F.map(function (f, i) { return el('div', { class: 'svy-rot-s' }, el('div', { class: 'svy-rot-h' }, el('i', { text: String(i + 1) }), el('b', { text: f }), el('span', { class: 'sub', text: by[f].length + ' itens' })),
+      el('ul', {}, by[f].map(function (x) { return el('li', { class: lash.test(x.t) ? 'lash' : '' }, el('span', { class: 'svy-k ' + K[x.k][1], text: K[x.k][0] }), el('span', { text: x.t })); }))); })),
+      el('div', { class: 'svy-mip', style: 'margin-top:10px' }, el('b', { text: 'MIP · ' }), document.createTextNode('celular deitado (4:3), geral → intermediária → detalhe; placa com S/N em detalhe; lashing: cinta/corrente, catraca e ponto de fixação em cada lado; fotos de antes, durante e depois de cada volume.'))));
+}
+
 // ---------------------------------------------------------------- 1 · INSTRUÇÕES (primeira folha): o que o gestor mandou, a ficha, o grupo e a equipe
 function svyAcked(o) { return !!((o.ack || {})[svyMe()]); }
 function svyTInst(pane, o) {
@@ -14114,6 +14172,8 @@ function svyTInst(pane, o) {
     el('div', { class: 'svy-inst-a' }, ack ? el('span', { class: 'chip ok', text: 'Você leu em ' + ack }) : null, el('div', { class: 'spacer' }),
       E && !ack && !g ? el('button', { class: 'btn primary', on: { click: function () { o.ack = o.ack || {}; o.ack[me] = svyNow(); SVY.ot = 'docs'; svySave(); renderSvy(); } } }, ic('check'), document.createTextNode(' Li as instruções · ver documentos')) :
         el('button', { class: 'btn', on: { click: function () { SVY.ot = 'docs'; renderSvy(); } } }, document.createTextNode('Próximo: documentos'), ic('arrow-right')))));
+  add(pane, svyRoteiro(o));
+  add(pane, svyLogPanel2(o));
   // ficha + grupo
   var gl = el('input', { class: 'in', value: o.grupoLink || '', placeholder: 'https://chat.whatsapp.com/…', disabled: !E });
   gl.addEventListener('change', function () { var x = trim(gl.value); if (x && !/^https:\/\/chat\.whatsapp\.com\//.test(x)) { toast('O link do grupo começa com https://chat.whatsapp.com/', true); return; } o.grupoLink = x; svySave(); toast('Link do grupo salvo.'); });
@@ -14770,9 +14830,9 @@ function svyDespDlg(o, d0) {
   var desc = el('input', { class: 'in', value: d.desc || '', placeholder: 'ex.: almoço equipe, posto Shell Anchieta' });
   var pago = el('div', { class: 'svy-sel' }, [['inspetor', 'Paguei (reembolsar)'], ['empresa', 'Cartão da empresa']].map(function (x) { return el('button', { type: 'button', class: d.pago === x[0] ? 'on' : '', text: x[1], on: { click: function () { d.pago = x[0]; [].forEach.call(pago.children, function (b, i) { b.classList.toggle('on', i === (x[0] === 'inspetor' ? 0 : 1)); }); } } }); }));
   var re = el('input', { type: 'checkbox', checked: d.reemb !== false });
-  var th = el('div', { class: 'svy-nf' }), fi = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' });
-  var showTh = function () { th.innerHTML = ''; if (fotoId) { var im = el('img', { alt: '' }); svyIdbGet(fotoId).then(function (x) { if (x) im.src = x; }); add(th, im); } else add(th, el('div', { class: 'svy-sh-ic' }, ic('camera'), el('span', { text: 'Foto da nota' }))); };
-  fi.addEventListener('change', function () { var f = fi.files && fi.files[0]; if (!f) return; busy(true, 'salvando a nota…'); svyStamp(f, [svyNow() + '  ·  ' + o.num, 'Nota fiscal / recibo', d.cat]).then(function (r) { busy(false); if (!r) return; fotoId = 'n' + svyId(); return svyIdbPut(fotoId, r.data).then(showTh); }); });
+  var th = el('div', { class: 'svy-nf' }), fi = el('input', { type: 'file', accept: 'image/*,application/pdf', style: 'display:none' }), isPdf = !!d.pdf;
+  var showTh = function () { th.innerHTML = ''; if (fotoId && isPdf) { add(th, el('div', { class: 'svy-sh-ic' }, ic('file'), el('span', { text: 'PDF da nota anexado' }))); return; } if (fotoId) { var im = el('img', { alt: '' }); svyIdbGet(fotoId).then(function (x) { if (x) im.src = x; }); add(th, im); } else add(th, el('div', { class: 'svy-sh-ic' }, ic('camera'), el('span', { text: 'Foto ou PDF da nota' }))); };
+  fi.addEventListener('change', function () { var f = fi.files && fi.files[0]; if (!f) return; if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) { fotoId = 'n' + svyId(); isPdf = true; svyIdbPut(fotoId, f).then(showTh); return; } isPdf = false; busy(true, 'salvando a nota…'); svyStamp(f, [svyNow() + '  ·  ' + o.num, 'Nota fiscal / recibo', d.cat]).then(function (r) { busy(false); if (!r) return; fotoId = 'n' + svyId(); return svyIdbPut(fotoId, r.data).then(showTh); }); });
   showTh();
   modal(d0 ? 'Editar despesa' : 'Nova despesa', el('div', {}, el('label', { class: 'lu-lbl', text: 'Tipo' }), cats,
     el('div', { class: 'grid g2', style: 'margin-top:10px' }, el('div', { class: 'f' }, el('label', { text: 'Valor (R$)' }), val), el('div', { class: 'f' }, el('label', { text: 'Descrição' }), desc)),
@@ -14781,18 +14841,66 @@ function svyDespDlg(o, d0) {
     el('button', { type: 'button', class: 'svy-nf-b', on: { click: function () { fi.click(); } } }, th), fi),
     [{ t: 'Cancelar' }].concat(d0 ? [{ t: 'Excluir', cls: 'danger', fn: function () { var L = o.fin.desp; L.splice(L.indexOf(d0), 1); svySave(); renderSvy(); } }] : []).concat([{ t: 'Salvar', cls: 'primary', fn: function () {
       var v = brNum(val.value); if (!(v > 0)) { toast('Informe o valor.', true); val.focus(); return false; }
-      var x = Object.assign(d0 || { id: svyId(), at: svyNow(), by: svyMe() }, { cat: d.cat, valor: v, desc: trim(desc.value), pago: d.pago, reemb: re.checked, foto: fotoId });
+      var x = Object.assign(d0 || { id: svyId(), at: svyNow(), by: svyMe() }, { cat: d.cat, valor: v, desc: trim(desc.value), pago: d.pago, reemb: re.checked, foto: fotoId, pdf: isPdf });
       o.fin = o.fin || {}; o.fin.desp = o.fin.desp || []; if (!d0) o.fin.desp.push(x); svySave(); renderSvy(); toast('Despesa de ' + brl(v) + ' lançada.'); } }]));
   setTimeout(function () { val.focus(); }, 60);
 }
 /** aba 9 da operação: despesas (inspetor) + conta da operação (gestor) */
+// ---------------------------------------------------------------- FECHAMENTO DE CONTAS do inspetor: adiantamento − gastos = saldo; envia, gestor aprova, financeiro liquida
+var SVY_FEST = { aberto: ['Em aberto', 'warn'], enviado: ['Aguardando aprovação', 'warn'], ajuste: ['Ajuste pedido', 'bad'], aprovado: ['Aprovado', 'ok'], liquidado: ['Liquidado', 'ok'] };
+function svyGastos(o, nome) { return (((o.fin || {}).desp) || []).filter(function (d) { return d.pago === 'inspetor' && (!nome || brNorm(d.by) === brNorm(nome)); }); }
+function svySaldo(o, nome) { var ad = svyAdiantTot(o, nome), gs = svyGastos(o, nome).reduce(function (a, d) { return a + (+d.valor || 0); }, 0); return { ad: ad, gs: gs, saldo: Math.round((ad - gs) * 100) / 100 }; }
+function svyFech(o, nome) { o.fin = o.fin || {}; o.fin.fech = o.fin.fech || {}; var k = brNorm(nome); if (!o.fin.fech[k]) o.fin.fech[k] = { nome: nome, st: 'aberto', hist: [] }; return o.fin.fech[k]; }
+function svyFechAct(o, nome, st, txt, extra) { var f = svyFech(o, nome); f.st = st; f.hist.push(Object.assign({ at: svyNow(), by: svyMe(), acao: txt }, extra || {})); svySave(); renderSvy(); }
+function svyFechPessoas(o) { var N = (o.equipe || []).slice(), addN = function (n) { if (n && !N.some(function (y) { return brNorm(y) === brNorm(n); })) N.push(n); }; svyGastos(o).forEach(function (d) { addN(d.by); }); svyAdiant(o).forEach(function (x) { addN(x.pessoa); }); return N; }
+function svyBanco(nome) { var p = svyPessoas().filter(function (x) { return brNorm(x.nome) === brNorm(nome); })[0]; return p || null; }
+function svyLiqDlg(o, nome, sd) {
+  var dev = sd.saldo > 0, v = el('input', { class: 'in', inputmode: 'decimal', value: String(Math.abs(sd.saldo).toFixed(2)).replace('.', ','), style: 'font:700 22px var(--font)' }), fid = '', th = el('div', { class: 'svy-nf' }), fi = el('input', { type: 'file', accept: 'image/*,application/pdf', style: 'display:none' });
+  var paint = function (name) { th.innerHTML = ''; add(th, el('div', { class: 'svy-sh-ic' }, ic(fid ? 'check' : 'clip'), el('span', { text: fid ? name : 'Anexar comprovante (PIX, transferência)' }))); }; paint();
+  fi.addEventListener('change', function () { var f = fi.files && fi.files[0]; if (!f) return; fid = 'c' + svyId(); svyIdbPut(fid, f).then(function () { paint(f.name); }); });
+  var b = svyBanco(nome) || {};
+  modal(dev ? 'Devolução de ' + nome + ' para a empresa' : 'Repasse da empresa para ' + nome, el('div', {}, el('div', { class: 'f' }, el('label', { text: 'Valor (R$)' }), v),
+    !dev ? el('div', { class: 'svy-bank', style: 'margin-top:10px' }, el('b', { text: 'Dados para o repasse' }), el('div', { text: b.pix ? 'PIX: ' + b.pix : 'PIX não cadastrado' }), b.banco ? el('div', { text: b.banco }) : null, b.titular ? el('div', { class: 'sub', text: 'Titular: ' + b.titular }) : null) : null,
+    el('button', { type: 'button', class: 'svy-nf-b', on: { click: function () { fi.click(); } } }, th), fi),
+    [{ t: 'Cancelar' }, { t: 'Registrar', cls: 'primary', fn: function () { var n = brNum(v.value); svyFech(o, nome).liq = { tipo: dev ? 'devolucao' : 'repasse', valor: n, at: svyNow(), by: svyMe(), comprov: fid }; svyFechAct(o, nome, 'liquidado', (dev ? 'Devolução de ' : 'Repasse de ') + brl(n) + ' registrado'); toast('Fechamento de ' + nome + ' liquidado.'); } }]);
+}
 function svyTFin(pane, o) {
-  var g = svyIsGestor(), E = S.role !== 'viewer', f = svyFinOp(o), F = o.fin, D = F.desp || [];
-  add(pane, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Despesas da viagem' }), el('span', { class: 'sub', text: D.length + ' lançamento(s) · ' + brl(f.desp) }), el('div', { class: 'spacer' }),
-      E ? el('button', { class: 'btn primary sm', on: { click: function () { svyDespDlg(o); } } }, ic('plus'), document.createTextNode(' Despesa')) : null),
-    D.length ? el('div', { class: 'svy-dl' }, D.map(function (d) { var im = d.foto ? el('img', { alt: '' }) : null; if (im) svyIdbGet(d.foto).then(function (x) { if (x) im.src = x; });
-      return el('button', { class: 'svy-di', on: { click: function () { svyDespDlg(o, d); } } }, im ? im : el('div', { class: 'svy-di-ic', text: d.cat.charAt(0) }), el('div', { style: 'flex:1;min-width:0;text-align:left' }, el('b', { text: d.cat }), el('div', { class: 'sub', text: (d.desc || '') + (d.desc ? ' · ' : '') + svyHm(d.at) + ' ' + svyDay(d.at).slice(0, 5) + ' · ' + (d.pago === 'inspetor' ? 'reembolsar ' + (d.by || '') : 'cartão da empresa') + (d.foto ? '' : ' · sem nota') })), el('b', { class: 'svy-di-v', text: brl(d.valor) })); }))
-      : el('div', { class: 'empty2', text: 'Nenhuma despesa. Lance na hora, com a foto da nota: pedágio, combustível, alimentação, hospedagem…' })));
+  var g = svyIsGestor() && S.role !== 'viewer', me = svyMe(), E = S.role !== 'viewer', P = g ? svyFechPessoas(o) : [me];
+  if (!P.length) P = [me]; var who = g ? (P.indexOf(SVY.finP) >= 0 ? SVY.finP : P[0]) : me; SVY.finP = who;
+  if (g && P.length > 1) add(pane, el('div', { class: 'svy-sel', style: 'margin-bottom:12px' }, P.map(function (n) { var st = svyFech(o, n).st; return el('button', { type: 'button', class: n === who ? 'on' : '', on: { click: function () { SVY.finP = n; renderSvy(); } } }, document.createTextNode(n + ' '), el('span', { class: 'svy-dotst ' + SVY_FEST[st][1] })); })));
+  var sd = svySaldo(o, who), fe = svyFech(o, who), mine = brNorm(who) === brNorm(me), canEdit = E && (mine || g) && ['aberto', 'ajuste'].indexOf(fe.st) >= 0;
+  var D = (((o.fin || {}).desp) || []).filter(function (d) { return g && !mine ? brNorm(d.by) === brNorm(who) : brNorm(d.by) === brNorm(me) || !d.by; }), semNota = D.filter(function (d) { return !d.foto; }).length;
+  var tone = sd.saldo > 0.004 ? 'pos' : sd.saldo < -0.004 ? 'neg' : 'zero';
+  // cartão do saldo
+  add(pane, el('div', { class: 'svy-bal ' + tone }, el('div', { class: 'svy-bal-h' }, el('div', {}, el('div', { class: 'pg-k', text: 'Prestação de contas · ' + who }), el('b', { text: tone === 'pos' ? 'Devolver à empresa' : tone === 'neg' ? 'A receber da empresa' : 'Contas zeradas' })), el('span', { class: 'chip ' + SVY_FEST[fe.st][1], text: SVY_FEST[fe.st][0] })),
+    el('div', { class: 'svy-bal-n' }, el('div', {}, el('span', { text: 'Adiantamento' }), el('b', { text: brl(sd.ad) })), el('i', { text: '−' }), el('div', {}, el('span', { text: 'Gastos pagos por ' + (mine ? 'você' : who.split(' ')[0]) }), el('b', { text: brl(sd.gs) })), el('i', { text: '=' }),
+      el('div', { class: 'svy-bal-s' }, el('span', { text: 'Saldo' }), el('b', { text: (sd.saldo > 0 ? '+ ' : sd.saldo < 0 ? '− ' : '') + brl(Math.abs(sd.saldo)) }))),
+    el('div', { class: 'svy-bal-a' },
+      canEdit ? el('button', { class: 'btn primary', on: { click: function () { svyDespDlg(o); } } }, ic('plus'), document.createTextNode(' Despesa')) : null,
+      canEdit && (mine || g) ? el('button', { class: 'btn', on: { click: function () { if (!D.length && !sd.ad) { toast('Nada para fechar ainda.', true); return; } confirmBox('Enviar fechamento', D.length + ' despesa(s), ' + brl(sd.gs) + ' gastos, adiantamento ' + brl(sd.ad) + '. Saldo: ' + (sd.saldo >= 0 ? 'devolver ' : 'receber ') + brl(Math.abs(sd.saldo)) + '.' + (semNota ? ' Atenção: ' + semNota + ' despesa(s) sem nota.' : ''), 'Enviar para aprovação', function () { svyFechAct(o, who, 'enviado', 'Enviado para aprovação'); toast('Fechamento enviado ao gestor.'); }); } } }, ic('send'), document.createTextNode(' Enviar para aprovação')) : null,
+      g && fe.st === 'enviado' ? el('button', { class: 'btn primary', on: { click: function () { svyFechAct(o, who, 'aprovado', 'Aprovado'); } } }, ic('check'), document.createTextNode(' Aprovar')) : null,
+      g && fe.st === 'enviado' ? el('button', { class: 'btn', on: { click: function () { var m = prompt('O que precisa ajustar?'); if (m == null) return; svyFechAct(o, who, 'ajuste', 'Ajuste pedido', { obs: m }); } } }, document.createTextNode('Pedir ajuste')) : null,
+      g && fe.st === 'aprovado' && tone !== 'zero' ? el('button', { class: 'btn primary', on: { click: function () { svyLiqDlg(o, who, sd); } } }, ic('dollar'), document.createTextNode(tone === 'neg' ? ' Registrar repasse' : ' Registrar devolução recebida')) : null,
+      g && fe.st === 'aprovado' && tone === 'zero' ? el('button', { class: 'btn primary', on: { click: function () { svyFechAct(o, who, 'liquidado', 'Encerrado sem diferença'); } } }, ic('check'), document.createTextNode(' Encerrar')) : null,
+      !g && fe.st === 'aprovado' && tone === 'pos' ? el('div', { class: 'sub', text: 'Aprovado. Faça a devolução de ' + brl(sd.saldo) + ' para a empresa e mande o comprovante ao financeiro.' }) : null,
+      semNota && canEdit ? el('span', { class: 'chip warn', text: semNota + ' sem nota' }) : null)));
+  // despesas
+  add(pane, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-blue' }, ic('clip')), el('b', { text: 'Despesas e notas' }), el('span', { class: 'sub', text: D.length + ' lançamento(s) · ' + brl(D.reduce(function (a, d) { return a + (+d.valor || 0); }, 0)) })),
+    D.length ? el('div', { class: 'svy-dl' }, D.map(function (d) { var im = d.foto && !d.pdf ? el('img', { alt: '' }) : null; if (im) svyIdbGet(d.foto).then(function (x) { if (x) im.src = x; });
+      return el('button', { class: 'svy-di', on: { click: function () { if (canEdit) svyDespDlg(o, d); else if (d.foto) svyOpenFile({ id: d.foto, name: 'nota-' + d.cat + (d.pdf ? '.pdf' : '.jpg') }); } } }, im ? im : el('div', { class: 'svy-di-ic', text: d.pdf ? 'PDF' : d.cat.charAt(0) }), el('div', { style: 'flex:1;min-width:0;text-align:left' }, el('b', { text: d.cat }), el('div', { class: 'sub', text: (d.desc || '') + (d.desc ? ' · ' : '') + svyDay(d.at).slice(0, 5) + ' ' + svyHm(d.at) + ' · ' + (d.pago === 'inspetor' ? (brNorm(d.by) === brNorm(me) ? 'você pagou' : 'pago por ' + (d.by || '').split(' ')[0]) : 'cartão da empresa') + (d.reemb === false ? ' · não cobrar' : '') }), d.foto ? null : el('span', { class: 'svy-nn', text: 'sem nota' })), el('b', { class: 'svy-di-v', text: brl(d.valor) })); }))
+      : el('div', { class: 'empty2', text: 'Nenhuma despesa. Lance na hora, com a foto ou o PDF da nota.' })));
+  // dados bancários + histórico
+  var b = svyBanco(who), be = E && (mine || g) && b;
+  var bin = function (k, l, ph) { var e = el('input', { class: 'in', value: (b || {})[k] || '', placeholder: ph, disabled: !be }); e.addEventListener('change', function () { b[k] = trim(e.value); svySave(); toast('Dados de repasse salvos.'); }); return el('div', { class: 'f' }, el('label', { text: l }), e); };
+  add(pane, el('div', { class: 'svy-pp' }, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-teal' }, ic('users')), el('b', { text: 'Dados para repasse' }), el('span', { class: 'sub', text: 'ficam no cadastro de ' + who.split(' ')[0] })),
+      el('div', { class: 'panel2-b' }, b ? el('div', { class: 'grid g2' }, bin('pix', 'Chave PIX', 'CPF, e-mail, telefone ou aleatória'), bin('titular', 'Titular', who), bin('banco', 'Banco · agência · conta', 'Itaú · 0000 · 00000-0')) : el('div', { class: 'sub', text: who + ' não está no cadastro da equipe.' }))),
+    el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-gray' }, ic('history')), el('b', { text: 'Histórico' })),
+      el('div', { class: 'panel2-b' }, fe.hist.length ? el('div', { class: 'svy-tl' }, fe.hist.slice().reverse().map(function (h) { return el('div', { class: 'svy-tl-i' }, el('b', { text: svyDay(h.at).slice(0, 5) + ' ' + svyHm(h.at) }), el('span', { text: h.acao + ' · ' + h.by + (h.obs ? ' — ' + h.obs : '') })); })) : el('div', { class: 'sub', text: 'Nada enviado ainda.' })))));
+  if (fe.st === 'ajuste') { var last = fe.hist.filter(function (h) { return h.obs; }).slice(-1)[0]; if (last) pane.insertBefore(el('div', { class: 'ro-banner', text: 'Ajuste pedido por ' + last.by + ': ' + last.obs }), pane.firstChild); }
+  if (g) svyTFinConta(pane, o);
+}
+function svyTFinConta(pane, o) {
+  var g = svyIsGestor(), E = S.role !== 'viewer', f = svyFinOp(o), F = o.fin;
   if (!g) return;
   var cfg = svyFinCfg(), num = function (k, l, ph, w) { var e = el('input', { class: 'in', inputmode: 'decimal', value: F[k] != null ? String(F[k]).replace('.', ',') : '', placeholder: ph }); e.addEventListener('change', function () { F[k] = trim(e.value) === '' ? null : brNum(e.value); svySave(); renderSvy(); }); return el('div', { class: 'f' }, el('label', { text: l }), e); };
   var st = el('div', { class: 'svy-sel' }, Object.keys(SVY_FST).filter(function (k) { return k !== 'prev'; }).map(function (k) { return el('button', { type: 'button', class: f.st === k ? 'on' : '', text: SVY_FST[k][0], on: { click: function () { F.st = k; if (k === 'faturado' && !F.fatAt) F.fatAt = svyNow(); svySave(); renderSvy(); } } }); }));
@@ -14807,15 +14915,181 @@ function svyTFin(pane, o) {
         el('label', { class: 'lu-lbl', style: 'margin-top:10px', text: 'Situação' }), st, el('div', { class: 'f', style: 'margin-top:8px' }, el('label', { text: 'NF de serviço' }), nf))))));
 }
 function svyNowFromMs(t) { if (t == null) return ''; var d = new Date(t); return pad2(d.getUTCDate()) + '/' + pad2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()); }
+// ---------------------------------------------------------------- DRAFTS para o cliente: puxa das operações, vai para aprovação, depois NF e pagamento
+var SVY_DRST = { rascunho: ['Rascunho', '', 'pencil'], enviado: ['Com o cliente', 'warn', 'send'], aprovado: ['Aprovado · emitir NF', 'warn', 'check'], nf: ['NF emitida · a receber', '', 'file'], pago: ['Pago', 'ok', 'dollar'], recusado: ['Recusado', 'bad', 'x'] };
+var SVY_DRFLOW = ['rascunho', 'enviado', 'aprovado', 'nf', 'pago'];
+function svyDrafts() { var D = svyD(); D.drafts = D.drafts || []; return D.drafts; }
+function svyDrTot(d) { return (d.itens || []).reduce(function (a, x) { return a + (+x.qtd || 0) * (+x.unit || 0); }, 0); }
+function svyDrOf(o) { return svyDrafts().filter(function (d) { return d.st !== 'recusado' && (d.os || []).indexOf(o.id) >= 0; })[0] || null; }
+function svyDd(s) { return String(s || '').slice(0, 5); }
+function svyCityShort(o) { return (o.cidade || '').replace(/\s*\(.*\)/, '').trim(); }
+/** monta as linhas do draft a partir do que o campo registrou (diárias, horas extras, km, despesas reembolsáveis agrupadas) */
+function svyDrLines(o) {
+  var f = svyFinOp(o), L = [], w = svyOpWord(o).toUpperCase(), dia = f.ini != null ? svyNowFromMs(f.ini).slice(0, 5) : String(o.inicio || '').slice(0, 5), onde = (o.local || svyCityShort(o) || '').split(/\s[–-]\s/)[0];
+  L.push({ qtd: f.dias || 1, desc: 'ATENDIMENTO - ' + w + ' - ' + dia + ' (' + onde + ')', unit: f.dr, os: o.id });
+  if (f.extra > 0.25) L.push({ qtd: Math.round(f.extra * 10) / 10, desc: 'HORAS EXTRAS - ' + w + ' - ' + dia, unit: f.hr, os: o.id });
+  if (f.km) L.push({ qtd: f.km, desc: 'DESLOCAMENTO (KM RODADO) - ' + dia, unit: svyFinCfg().km, os: o.id });
+  var G = {}; (((o.fin || {}).desp) || []).filter(function (d) { return d.reemb !== false; }).forEach(function (d) { var k = d.cat; (G[k] = G[k] || []).push(d); });
+  Object.keys(G).forEach(function (k) { var X = G[k], ds = X.map(function (d) { return svyDd(d.at); }).filter(Boolean).sort(), per = ds[0] === ds[ds.length - 1] ? ds[0] : ds[0] + ' A ' + ds[ds.length - 1];
+    if (/passagem/i.test(k)) X.forEach(function (d) { L.push({ qtd: 1, desc: k.toUpperCase() + ' - (' + (d.desc || '').toUpperCase() + ')', unit: +d.valor, os: o.id }); });
+    else L.push({ qtd: 1, desc: k.toUpperCase().replace(' / ', '/') + ' - (' + (svyCityShort(o) || onde).toUpperCase() + ') - ' + per, unit: X.reduce(function (a, d) { return a + (+d.valor || 0); }, 0), os: o.id }); });
+  return L;
+}
+function svyDrNew(cli) {
+  var ops = svyD().os.filter(function (o) { return o.st !== 'cancelada' && !svyDrOf(o) && svyFinOp(o).ini != null && (!cli || brNorm(o.cliente) === brNorm(cli)); });
+  if (!ops.length) { toast('Nenhuma operação com campo registrado e sem draft' + (cli ? ' para ' + cli : '') + '.', true); return; }
+  var clis = []; ops.forEach(function (o) { if (clis.indexOf(o.cliente) < 0) clis.push(o.cliente); }); var c = cli || clis[0], pick = {};
+  var cs = el('div', { class: 'svy-sel' }), list = el('div', { class: 'svy-drpick' });
+  var paint = function () { cs.innerHTML = ''; clis.forEach(function (x) { add(cs, el('button', { type: 'button', class: x === c ? 'on' : '', text: x, on: { click: function () { c = x; pick = {}; paint(); } } })); });
+    list.innerHTML = ''; ops.filter(function (o) { return o.cliente === c; }).forEach(function (o) { if (pick[o.id] == null) pick[o.id] = true; var f = svyFinOp(o), cb = el('input', { type: 'checkbox', checked: pick[o.id] }); cb.addEventListener('change', function () { pick[o.id] = cb.checked; });
+      add(list, el('label', { class: 'svy-drpi' }, cb, el('div', { style: 'flex:1' }, el('b', { text: 'OS ' + o.num + ' · ' + svyOpWord(o) + ' · ' + svyPlace(o) }), el('div', { class: 'sub', text: (f.ini != null ? svyNowFromMs(f.ini).slice(0, 10) : '') + ' · ' + f.dias + ' diária(s) · despesas ' + brl(f.despRe) })), el('b', { text: brl(f.total) }))); }); };
+  paint();
+  modal('Novo draft para o cliente', el('div', {}, el('label', { class: 'lu-lbl', text: 'Cliente' }), cs, el('label', { class: 'lu-lbl', style: 'margin-top:12px', text: 'Operações (as linhas saem do campo e das despesas)' }), list),
+    [{ t: 'Cancelar' }, { t: 'Gerar draft', cls: 'primary', fn: function () {
+      var sel = ops.filter(function (o) { return o.cliente === c && pick[o.id]; }); if (!sel.length) { toast('Escolha ao menos uma operação.', true); return false; }
+      var D = svyD(); D.drseq = (D.drseq || 0) + 1; var yr = new Date().getFullYear(), ini = [], loc = [];
+      sel.forEach(function (o) { var f = svyFinOp(o); if (f.ini != null) ini.push(f.ini, f.fim); var l = (svyCityShort(o) + (o.uf ? '/' + o.uf : '')).toUpperCase(); if (l && loc.indexOf(l) < 0) loc.push(l); });
+      ini.sort(function (a, b) { return a - b; }); var p0 = svyNowFromMs(ini[0]).slice(0, 10), p1 = svyNowFromMs(ini[ini.length - 1]).slice(0, 10);
+      var d = { id: svyId(), num: 'DR-' + String(D.drseq).padStart(4, '0') + '/' + yr, cliente: c, ref: sel.map(function (o) { var r = String(o.snpo || '').split('/')[0].trim(); return r && !/^n\/?a|confirmar/i.test(r) ? r : 'OS ' + o.num; }).join(' E '), local: loc.join(' - '), osn: sel.map(function (o) { return o.num; }).join(', '), periodo: p0 === p1 ? p0 : p0 + ' a ' + p1,
+        os: sel.map(function (o) { return o.id; }), itens: [].concat.apply([], sel.map(svyDrLines)), st: 'rascunho', criado: svyNow(), by: svyMe(), hist: [{ at: svyNow(), by: svyMe(), acao: 'Draft criado' }] };
+      svyDrafts().unshift(d); sel.forEach(function (o) { o.fin = o.fin || {}; o.fin.st = 'conferido'; }); SVY.dr = d.id; SVY.ft = 'drafts'; svySave(); renderSvy(); } }]);
+}
+function svyDrAct(d, st, acao, extra) { d.st = st; Object.assign(d, extra || {}); d.hist.push({ at: svyNow(), by: svyMe(), acao: acao }); var map = { nf: 'faturado', pago: 'pago', aprovado: 'conferido', enviado: 'conferido' };
+  (d.os || []).forEach(function (id) { var o = svyOs(id); if (o && map[st]) { o.fin = o.fin || {}; o.fin.st = map[st]; if (st === 'nf') o.fin.nf = d.nf; } }); svySave(); renderSvy(); }
+function svyDrStep(d) {
+  var B = [];
+  if (d.st === 'rascunho') B.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDrAct(d, 'enviado', 'Enviado ao cliente para aprovação', { enviadoAt: svyNow() }); } } }, ic('send'), document.createTextNode(' Marcar como enviado ao cliente')));
+  if (d.st === 'enviado') { B.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDrAct(d, 'aprovado', 'Aprovado pelo cliente', { aprovAt: svyNow() }); } } }, ic('check'), document.createTextNode(' Cliente aprovou')));
+    B.push(el('button', { class: 'btn sm', on: { click: function () { var m = prompt('Motivo do ajuste pedido pelo cliente:'); if (m == null) return; d.hist.push({ at: svyNow(), by: svyMe(), acao: 'Cliente pediu ajuste: ' + m }); d.st = 'rascunho'; svySave(); renderSvy(); } } }, document.createTextNode('Cliente pediu ajuste'))); }
+  if (d.st === 'aprovado') B.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDrNfDlg(d); } } }, ic('file'), document.createTextNode(' Registrar NF emitida')));
+  if (d.st === 'nf') B.push(el('button', { class: 'btn primary sm', on: { click: function () { svyDrPagoDlg(d); } } }, ic('dollar'), document.createTextNode(' Registrar pagamento')));
+  return B;
+}
+function svyDrNfDlg(d) {
+  var n = el('input', { class: 'in', placeholder: 'nº da NF' }), e = el('input', { class: 'in', value: svyDay(svyNow()) }), pz = el('input', { class: 'in', inputmode: 'numeric', value: '30' });
+  modal('NF emitida · ' + d.num, el('div', { class: 'grid g2' }, el('div', { class: 'f' }, el('label', { text: 'Número da NF' }), n), el('div', { class: 'f' }, el('label', { text: 'Emissão' }), e), el('div', { class: 'f' }, el('label', { text: 'Prazo de pagamento (dias)' }), pz)),
+    [{ t: 'Cancelar' }, { t: 'Salvar', cls: 'primary', fn: function () { if (!trim(n.value)) { toast('Informe o número da NF.', true); return false; } var em = dmyMs(trim(e.value) + ' 00:00'); if (em == null) { toast('Data inválida (dd/mm/aaaa).', true); return false; } var v = svyNowFromMs(em + (+pz.value || 30) * 864e5).slice(0, 10);
+      svyDrAct(d, 'nf', 'NF ' + trim(n.value) + ' emitida · vence ' + v, { nf: trim(n.value), nfAt: trim(e.value), venc: v }); } }]);
+}
+function svyDrPagoDlg(d) {
+  var v = el('input', { class: 'in', inputmode: 'decimal', value: String(svyDrTot(d).toFixed(2)).replace('.', ','), style: 'font:700 20px var(--font)' }), dt = el('input', { class: 'in', value: svyDay(svyNow()) });
+  modal('Pagamento recebido · ' + d.num, el('div', { class: 'grid g2' }, el('div', { class: 'f' }, el('label', { text: 'Valor recebido (R$)' }), v), el('div', { class: 'f' }, el('label', { text: 'Data' }), dt)),
+    [{ t: 'Cancelar' }, { t: 'Salvar', cls: 'primary', fn: function () { var n = brNum(v.value); svyDrAct(d, 'pago', 'Pagamento de ' + brl(n) + ' recebido', { pagoAt: trim(dt.value), pagoValor: n }); } }]);
+}
+function svyLate(d) { if (d.st !== 'nf' || !d.venc) return false; var t = dmyMs(d.venc + ' 23:59'); return t != null && t < dmyMs(svyNow()); }
+/** editor do draft: planilha (quantidade, discriminação, unitário, total), cabeçalho e fluxo de aprovação */
+function svyDrPage(root, d) {
+  var E = S.role !== 'viewer' && d.st === 'rascunho', tb = el('tbody'), tot = el('b', {});
+  var paintTot = function () { tot.textContent = brl(svyDrTot(d)); };
+  add(root, el('div', { class: 'svy-back' }, el('button', { class: 'btn sm', on: { click: function () { SVY.dr = null; renderSvy(); } } }, ic('arrow-left'), document.createTextNode(' Drafts')), el('span', { class: 'sub', text: d.num }), el('span', { class: 'chip ' + SVY_DRST[d.st][1], text: SVY_DRST[d.st][0] }), svyLate(d) ? el('span', { class: 'chip bad', text: 'vencido' }) : null));
+  var ix = SVY_DRFLOW.indexOf(d.st);
+  add(root, el('div', { class: 'svy-flow' }, SVY_DRFLOW.map(function (k, i) { return el('div', { class: 'svy-flow-s' + (i < ix ? ' done' : i === ix ? ' on' : '') }, el('i', {}, i < ix ? ic('check') : document.createTextNode(String(i + 1))), el('span', { text: ['Rascunho', 'Cliente aprova', 'Emitir NF', 'A receber', 'Pago'][i] })); })));
+  var hd = function (k, l, w) { var e = el('input', { class: 'in', value: d[k] || '', disabled: !E }); e.addEventListener('change', function () { d[k] = trim(e.value); svySave(); }); return el('div', { class: 'f', style: w ? 'grid-column:span ' + w : '' }, el('label', { text: l }), e); };
+  add(root, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-blue' }, ic('file')), el('b', { text: 'Draft ' + d.num }), el('span', { class: 'sub', text: d.cliente }), el('div', { class: 'spacer' }),
+      el('button', { class: 'btn sm', on: { click: function () { svyDrPdf(d); } } }, ic('download'), document.createTextNode(' PDF')), svyDrStep(d)),
+    el('div', { class: 'panel2-b' }, el('div', { class: 'svy-drh' }, hd('ref', 'Referência', 2), hd('cliente', 'Cliente'), hd('local', 'Local'), hd('osn', 'OS nº'), hd('periodo', 'Período de execução')))));
+  d.itens.forEach(function (x, i) {
+    var tdTot = el('td', { class: 'num', text: brl((+x.qtd || 0) * (+x.unit || 0)) });
+    var cell = function (k, num) { var e = el('input', { class: 'in sm' + (num ? ' num' : ''), value: x[k] != null ? (num ? String(x[k]).replace('.', ',') : x[k]) : '', disabled: !E, inputmode: num ? 'decimal' : 'text' }); e.addEventListener('input', function () { x[k] = num ? brNum(e.value) : e.value.toUpperCase(); tdTot.textContent = brl((+x.qtd || 0) * (+x.unit || 0)); paintTot(); }); e.addEventListener('change', function () { svySave(); }); return el('td', {}, e); };
+    add(tb, el('tr', {}, cell('qtd', true), cell('desc'), cell('unit', true), tdTot, el('td', {}, E ? el('button', { class: 'iconbtn', on: { click: function () { d.itens.splice(i, 1); svySave(); renderSvy(); } } }, ic('x')) : null)));
+  });
+  paintTot();
+  add(root, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-sheet svy-drt' }, el('colgroup', {}, el('col', { style: 'width:90px' }), el('col', {}), el('col', { style: 'width:150px' }), el('col', { style: 'width:150px' }), el('col', { style: 'width:40px' })),
+      el('thead', {}, el('tr', {}, ['Quantidade', 'Discriminação dos serviços', 'Preço unitário', 'Preço total', ''].map(function (h) { return el('th', { text: h }); }))), tb,
+      el('tfoot', {}, el('tr', {}, el('td', { colspan: 3 }, el('b', { text: 'TOTAL' })), el('td', { class: 'num' }, tot), el('td', {}))))),
+    E ? el('div', { style: 'padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap' }, el('button', { class: 'btn sm', on: { click: function () { d.itens.push({ qtd: 1, desc: '', unit: 0 }); svySave(); renderSvy(); } } }, ic('plus'), document.createTextNode(' Linha')),
+      el('button', { class: 'btn sm', on: { click: function () { confirmBox('Refazer linhas', 'Refazer as linhas a partir das operações? As edições manuais serão perdidas.', 'Refazer', function () { d.itens = [].concat.apply([], (d.os || []).map(svyOs).filter(Boolean).map(svyDrLines)); svySave(); renderSvy(); }); } } }, ic('refresh'), document.createTextNode(' Refazer das operações'))) : null));
+  var O = (d.os || []).map(svyOs).filter(Boolean);
+  add(root, el('div', { class: 'svy-pp' }, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Operações deste draft' })), el('div', { class: 'panel2-b' }, O.map(function (o) { return el('div', { class: 'list-row click', on: { click: function () { svyOpen(o.id, 'fin'); } } }, el('b', { text: 'OS ' + o.num }), el('span', { class: 'sub', text: ' · ' + svyOpWord(o) + ' · ' + svyPlace(o) })); }))),
+    el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Histórico' })), el('div', { class: 'panel2-b' }, el('div', { class: 'svy-tl' }, d.hist.slice().reverse().map(function (h) { return el('div', { class: 'svy-tl-i' }, el('b', { text: svyDay(h.at).slice(0, 5) }), el('span', { text: h.acao + ' · ' + h.by })); }))))));
+}
+/** logo do ATRACCA em PNG para o PDF */
+function svyLogoPng() { return new Promise(function (res) { var im = new Image(); im.onload = function () { var c = document.createElement('canvas'); c.width = 1332; c.height = 256; c.getContext('2d').drawImage(im, 0, 0, 1332, 256); try { res(c.toDataURL('image/png')); } catch (e) { res(null); } }; im.onerror = function () { res(null); }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SVY_LOGO_SVG); }); }
+/** draft em PDF: A4 deitado, uma página, no modelo do cliente com a identidade do ATRACCA */
+function svyDrPdf(d) {
+  busy(true, 'gerando o draft…');
+  svyLoadJs('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js').then(function () { return svyLoadJs('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js'); }).then(function () { return svyLogoPng(); }).then(function (logo) {
+    var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' }), W = 297, H = 210, M = 14, NAVY = [11, 36, 68], TEAL = [63, 198, 182], c = svyCfg();
+    var cl = function (x) { return String(x == null ? '' : x).replace(/[–—]/g, '-'); }, money = function (n) { return (Math.round((+n || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    doc.setFillColor.apply(doc, NAVY); doc.rect(0, 0, W, 4, 'F'); doc.setFillColor.apply(doc, TEAL); doc.rect(0, 4, W, 1, 'F');
+    if (logo) doc.addImage(logo, 'PNG', M, 10, 62, 11.9);
+    doc.setTextColor.apply(doc, NAVY); doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.text('DRAFT DE FATURAMENTO', W - M, 16, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90, 105, 125); doc.text(cl(d.num + '  ·  emitido em ' + svyDay(svyNow()) + '  ·  para aprovação do cliente'), W - M, 21.5, { align: 'right' });
+    var y0 = 28, bw = (W - 2 * M), cols = [['REFERÊNCIA', d.ref, 0.3], ['CLIENTE', d.cliente, 0.16], ['LOCAL', d.local, 0.2], ['OS Nº', d.osn, 0.16], ['PERÍODO DE EXECUÇÃO', d.periodo, 0.18]], x = M;
+    doc.setDrawColor(214, 222, 232); doc.setFillColor(244, 247, 251); doc.roundedRect(M, y0, bw, 15, 2, 2, 'FD');
+    cols.forEach(function (k, i) { var w = bw * k[2]; if (i) { doc.setDrawColor(214, 222, 232); doc.line(x, y0 + 2.5, x, y0 + 12.5); } doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(110, 125, 145); doc.text(k[0], x + 4, y0 + 5.2);
+      doc.setFontSize(9.5); doc.setTextColor.apply(doc, NAVY); var t = doc.splitTextToSize(cl(k[1] || '-'), w - 8); doc.text(t[0] + (t.length > 1 ? '…' : ''), x + 4, y0 + 11); x += w; });
+    var rows = d.itens.map(function (r) { return [String(r.qtd).replace('.', ','), cl(r.desc), 'R$ ' + money(r.unit), 'R$ ' + money((+r.qtd || 0) * (+r.unit || 0))]; }), n = rows.length;
+    var avail = H - 48 - 36, rowH = avail / (n + 2), fs = Math.max(5.5, Math.min(9.5, rowH * 1.25)), pad = Math.max(0.5, Math.min(2.4, (rowH - fs * 0.42) / 2));
+    doc.autoTable({ startY: 48, margin: { left: M, right: M, bottom: 36 }, head: [['QTD', 'DISCRIMINAÇÃO DOS SERVIÇOS', 'PREÇO UNITÁRIO', 'PREÇO TOTAL']], body: rows,
+      foot: [[{ content: '', styles: { fillColor: [232, 247, 244] } }, { content: 'TOTAL', styles: { halign: 'right' } }, '', 'R$ ' + money(svyDrTot(d))]], showFoot: 'lastPage', theme: 'grid',
+      styles: { fontSize: fs, cellPadding: pad, lineColor: [214, 222, 232], lineWidth: 0.2, textColor: [25, 35, 50], valign: 'middle', overflow: 'ellipsize' },
+      headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold', fontSize: Math.max(5.5, fs - 0.5), halign: 'center' }, footStyles: { fillColor: [232, 247, 244], textColor: NAVY, fontStyle: 'bold', fontSize: fs + 1.5 },
+      alternateRowStyles: { fillColor: [249, 251, 253] }, columnStyles: { 0: { halign: 'center', cellWidth: 22 }, 1: { halign: 'left' }, 2: { halign: 'right', cellWidth: 42 }, 3: { halign: 'right', cellWidth: 46, fontStyle: 'bold' } } });
+    var yA = H - 30; doc.setDrawColor(150, 160, 175); doc.setLineWidth(0.2); doc.line(M, yA, M + 80, yA); doc.line(M + 100, yA, M + 150, yA);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(110, 125, 145); doc.text('Aprovado por (cliente)', M, yA + 4); doc.text('Data', M + 100, yA + 4);
+    doc.text('Documento para conferência e aprovação. Não é nota fiscal.', W - M, yA + 4, { align: 'right' });
+    doc.setFillColor.apply(doc, NAVY); doc.rect(0, H - 12, W, 12, 'F'); doc.setTextColor(255, 255, 255); doc.setFontSize(7.8);
+    doc.text(cl([c.empresa, c.endereco, c.email].filter(Boolean).join('   ·   ')), W / 2, H - 5, { align: 'center' });
+    var name = ('DRAFT ' + d.num + ' - ' + d.cliente + ' - ' + (d.ref || '')).toUpperCase().replace(/\//g, '-').replace(/[^\w .\-]/g, '').slice(0, 120) + '.pdf';
+    var blob = doc.output('blob'); busy(false); window.__lastDraft = { name: name, pages: doc.getNumberOfPages() };
+    if (window.claude && window.claude.use) window.claude.use('downloads').then(function (dl) { if (dl) return dl.save({ filename: name, data: blob }); doc.save(name); }).catch(function () { doc.save(name); }); else doc.save(name);
+    toast('Draft gerado: ' + name); d.pdfAt = svyNow(); svySave();
+  }).catch(function (e) { busy(false); toast('Não deu para gerar o PDF: ' + (e && e.message || e), true); });
+}
+// ---------------------------------------------------------------- FINANCEIRO (tela): Painel · Drafts · Fechamentos · Operações
 function svyFin(root) {
-  var cfg = svyFinCfg(), L = (svyD().os || []).filter(function (o) { return o.st !== 'cancelada'; }), f0 = SVY.finF || 'todas';
+  if (SVY.dr) { var dd = svyDrafts().filter(function (x) { return x.id === SVY.dr; })[0]; if (dd) return svyDrPage(root, dd); SVY.dr = null; }
+  var ft = SVY.ft || 'painel', DR = svyDrafts(), OS = (svyD().os || []).filter(function (o) { return o.st !== 'cancelada'; });
+  var pend = []; OS.forEach(function (o) { svyFechPessoas(o).forEach(function (n) { var f = svyFech(o, n); if (f.st === 'enviado' || f.st === 'aprovado') pend.push([o, n, f]); }); });
+  add(root, el('div', { class: 'pg-h' }, el('div', {}, el('div', { class: 'pg-k', text: 'Financeiro · Survey' }), el('h1', { text: 'Financeiro' }), el('div', { class: 'pg-sub', text: 'Do campo ao dinheiro na conta: drafts, aprovação do cliente, NF, recebimento e as contas da equipe' })),
+    el('div', { class: 'pg-act' }, el('button', { class: 'btn sm', on: { click: function () { svyFinCfgDlg(); } } }, ic('settings'), document.createTextNode(' Tabela de preços')), el('button', { class: 'btn primary sm', on: { click: function () { svyDrNew(); } } }, ic('plus'), document.createTextNode(' Novo draft')))));
+  var T = [['painel', 'Painel'], ['drafts', 'Drafts e NF', String(DR.filter(function (d) { return d.st !== 'pago' && d.st !== 'recusado'; }).length)], ['fech', 'Prestações de contas', String(pend.length)], ['ops', 'Operações']];
+  add(root, el('div', { class: 'svy-steps', style: 'position:static' }, T.map(function (t) { return el('button', { class: ft === t[0] ? 'on' : '', on: { click: function () { SVY.ft = t[0]; renderSvy(); } } }, el('span', { class: 'svy-st-t', text: t[1] }), t[2] && t[2] !== '0' ? el('em', { text: t[2] }) : null); })));
+  ({ painel: svyFinPainel, drafts: svyFinDrafts, fech: svyFinFech, ops: svyFinOps }[ft] || svyFinPainel)(root, DR, OS, pend);
+}
+function svyFinPainel(root, DR, OS, pend) {
+  var sumD = function (st) { return DR.filter(function (d) { return st.indexOf(d.st) >= 0; }).reduce(function (a, d) { return a + svyDrTot(d); }, 0); };
+  var semDraft = OS.filter(function (o) { return !svyDrOf(o) && svyFinOp(o).ini != null; }), aFat = semDraft.reduce(function (a, o) { return a + svyFinOp(o).total; }, 0);
+  var late = DR.filter(svyLate), mes = svyDay(svyNow()).slice(3);
+  var receb = DR.filter(function (d) { return d.st === 'pago' && String(d.pagoAt || '').slice(3) === mes; }).reduce(function (a, d) { return a + (+d.pagoValor || svyDrTot(d)); }, 0);
+  var desp = 0, cats = {}, reemb = 0, devol = 0, adAb = 0; OS.forEach(function (o) { (((o.fin || {}).desp) || []).forEach(function (d) { desp += +d.valor || 0; cats[d.cat] = (cats[d.cat] || 0) + (+d.valor || 0); });
+    svyFechPessoas(o).forEach(function (n) { var f = svyFech(o, n), sd = svySaldo(o, n); if (f.st !== 'liquidado') { if (sd.saldo < 0) reemb += -sd.saldo; else devol += sd.saldo; adAb += sd.ad; } }); });
+  var equipe = OS.reduce(function (a, o) { var f = svyFinOp(o); return a + (f.ini != null ? f.dias * svyFinCfg().pagInsp * Math.max(1, (o.equipe || []).length) : 0); }, 0);
+  var card = function (l, v, cls, icn, sub, go) { return el('button', { class: 'svy-kpi ' + cls, on: { click: function () { if (go) { SVY.ft = go; renderSvy(); } } } }, el('div', { class: 'svy-kpi-h' }, el('span', { class: 'svy-hic ' + cls }, ic(icn)), el('span', { text: l })), el('b', { text: brl(v) }), sub ? el('span', { class: 'sub', text: sub }) : null); };
+  add(root, el('div', { class: 'svy-kh' }, el('b', { text: 'O que vai entrar' }), el('span', { class: 'sub', text: 'do campo até a conta' })));
+  add(root, el('div', { class: 'svy-kpis' }, card('A faturar (sem draft)', aFat, 'c-gray', 'clipboard', semDraft.length + ' operação(ões)', 'drafts'), card('Com o cliente para aprovar', sumD(['enviado']), 'c-amber', 'send', DR.filter(function (d) { return d.st === 'enviado'; }).length + ' draft(s)', 'drafts'),
+    card('A emitir NF', sumD(['aprovado']), 'c-purple', 'file', 'aprovados pelo cliente', 'drafts'), card('Na rua (NF emitida)', sumD(['nf']), late.length ? 'c-red' : 'c-blue', 'hourglass', late.length ? late.length + ' vencido(s)' : 'dentro do prazo', 'drafts'), card('Recebido no mês', receb, 'c-green', 'dollar', '', 'drafts')));
+  add(root, el('div', { class: 'svy-kh' }, el('b', { text: 'O que vai sair' }), el('span', { class: 'sub', text: 'custos das operações e contas da equipe' })));
+  add(root, el('div', { class: 'svy-kpis' }, card('Despesas lançadas', desp, 'c-gray', 'clip', Object.keys(cats).length + ' categoria(s)'), card('Reembolsar a equipe', reemb, 'c-red', 'users', 'saldos negativos', 'fech'), card('Devoluções a receber', devol, 'c-teal', 'arrow-down', 'saldos positivos', 'fech'),
+    card('Adiantamentos em aberto', adAb, 'c-amber', 'dollar', 'até o fechamento', 'fech'), card('Diárias da equipe', equipe, 'c-blue', 'users', brl(svyFinCfg().pagInsp) + ' por dia')));
+  var R = OS.filter(function (o) { return svyFinOp(o).ini != null; }).map(function (o) { var f = svyFinOp(o), d = svyDrOf(o), rec = d ? d.itens.filter(function (x) { return x.os === o.id; }).reduce(function (a, x) { return a + (+x.qtd || 0) * (+x.unit || 0); }, 0) || f.total : f.total, cus = f.desp + f.dias * svyFinCfg().pagInsp * Math.max(1, (o.equipe || []).length); return [o, rec, cus, rec - cus, d]; });
+  var mx = Math.max.apply(null, Object.keys(cats).map(function (k) { return cats[k]; }).concat([1]));
+  add(root, el('div', { class: 'svy-pp svy-pp-even' }, el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-green' }, ic('dollar')), el('b', { text: 'Resultado por operação' }), el('span', { class: 'sub', text: 'receita − (despesas + diárias da equipe)' })),
+      el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['OS', 'Cliente', 'Receita', 'Custo', 'Margem', 'Draft'].map(function (h) { return el('th', { text: h }); }))),
+        el('tbody', {}, R.length ? R.map(function (r) { var m = r[1] ? r[3] / r[1] : 0; return el('tr', { class: 'svy-click', on: { click: function () { svyOpen(r[0].id, 'fin'); } } }, el('td', { text: r[0].num }), el('td', {}, el('b', { text: r[0].cliente })), el('td', { class: 'num', text: brl(r[1]) }), el('td', { class: 'num', text: brl(r[2]) }),
+          el('td', { class: 'num' }, el('b', { class: m < 0.15 ? 'svy-neg' : 'svy-pos', text: Math.round(m * 100) + '%' })), el('td', {}, r[4] ? el('span', { class: 'chip ' + SVY_DRST[r[4].st][1], text: SVY_DRST[r[4].st][0] }) : el('span', { class: 'chip', text: 'sem draft' }))); }) : [el('tr', {}, el('td', { colspan: 6, class: 'empty2', text: 'Nenhuma operação com campo registrado.' }))])))),
+    el('div', { class: 'panel2 svy-cs' }, el('div', { class: 'panel2-h' }, el('span', { class: 'svy-hic c-amber' }, ic('clip')), el('b', { text: 'Despesas por categoria' })),
+      el('div', { class: 'panel2-b' }, Object.keys(cats).length ? Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).map(function (k) { return el('div', { class: 'svy-bar' }, el('span', { text: k }), el('div', {}, el('i', { style: 'width:' + Math.max(3, cats[k] / mx * 100) + '%' })), el('b', { text: brl(cats[k]) })); }) : el('div', { class: 'sub', text: 'Nenhuma despesa ainda.' })))));
+}
+function svyFinDrafts(root, DR) {
+  if (!DR.length) { add(root, el('div', { class: 'card empty2', text: 'Nenhum draft. Use "Novo draft": escolha o cliente e as operações, e as linhas saem do campo e das despesas.' })); return; }
+  add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['Draft', 'Cliente', 'Referência', 'Período', 'Total', 'Situação', 'NF', 'Vencimento'].map(function (h) { return el('th', { text: h }); }))),
+    el('tbody', {}, DR.map(function (d) { return el('tr', { class: 'svy-click', on: { click: function () { SVY.dr = d.id; renderSvy(); } } }, el('td', {}, el('b', { text: d.num })), el('td', { text: d.cliente }), el('td', { text: d.ref }), el('td', { text: d.periodo }), el('td', { class: 'num' }, el('b', { text: brl(svyDrTot(d)) })),
+      el('td', {}, el('span', { class: 'chip ' + SVY_DRST[d.st][1], text: SVY_DRST[d.st][0] })), el('td', { text: d.nf || '—' }), el('td', {}, d.venc ? el('span', { class: svyLate(d) ? 'svy-neg' : '', text: d.venc + (svyLate(d) ? ' · vencido' : '') }) : document.createTextNode('—'))); }))))));
+}
+function svyFinFech(root, DR, OS) {
+  var all = []; OS.forEach(function (o) { svyFechPessoas(o).forEach(function (n) { var sd = svySaldo(o, n), f = svyFech(o, n); if (sd.ad || sd.gs) all.push([o, n, f, sd]); }); });
+  all.sort(function (a, b) { var r = { enviado: 0, aprovado: 1, ajuste: 2, aberto: 3, liquidado: 4 }; return r[a[2].st] - r[b[2].st]; });
+  add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['Pessoa', 'Operação', 'Adiantamento', 'Gastos', 'Saldo', 'Situação', 'PIX'].map(function (h) { return el('th', { text: h }); }))),
+    el('tbody', {}, all.length ? all.map(function (x) { var b = svyBanco(x[1]) || {}; return el('tr', { class: 'svy-click', on: { click: function () { SVY.finP = x[1]; svyOpen(x[0].id, 'fin'); } } }, el('td', {}, el('b', { text: x[1] })), el('td', { text: 'OS ' + x[0].num + ' · ' + x[0].cliente }), el('td', { class: 'num', text: brl(x[3].ad) }), el('td', { class: 'num', text: brl(x[3].gs) }),
+      el('td', { class: 'num' }, el('b', { class: x[3].saldo < 0 ? 'svy-neg' : 'svy-pos', text: (x[3].saldo < 0 ? 'receber ' : x[3].saldo > 0 ? 'devolver ' : '') + brl(Math.abs(x[3].saldo)) })), el('td', {}, el('span', { class: 'chip ' + SVY_FEST[x[2].st][1], text: SVY_FEST[x[2].st][0] })), el('td', { text: b.pix || '—' })); })
+      : [el('tr', {}, el('td', { colspan: 7, class: 'empty2', text: 'Nenhum adiantamento ou despesa da equipe.' }))])))));
+}
+function svyFinOps(root, DR, OS) {
+  var cfg = svyFinCfg(), L = OS, f0 = SVY.finF || 'todas';
   var rows = L.map(function (o) { return [o, svyFinOp(o)]; }).filter(function (x) { return f0 === 'todas' || x[1].st === f0; }).sort(function (a, b) { return (dmyMs(String(b[0].inicio).slice(0, 16)) || 0) - (dmyMs(String(a[0].inicio).slice(0, 16)) || 0); });
-  var sum = function (k, st) { return L.map(function (o) { return svyFinOp(o); }).filter(function (f) { return !st || st.indexOf(f.st) >= 0; }).reduce(function (a, f) { return a + f[k]; }, 0); };
-  add(root, el('div', { class: 'pg-h' }, el('div', {}, el('div', { class: 'pg-k', text: 'Financeiro · Survey' }), el('h1', { text: 'Faturamento' }), el('div', { class: 'pg-sub', text: 'Cada operação traz as horas e diárias do campo e as despesas lançadas pelo inspetor' })),
-    el('div', { class: 'pg-act' }, el('button', { class: 'btn sm', on: { click: function () { svyFinCfgDlg(); } } }, ic('settings'), document.createTextNode(' Tabela de preços')), el('button', { class: 'btn sm', on: { click: function () { svyFinCsv(rows); } } }, ic('download'), document.createTextNode(' Exportar CSV')))));
-  add(root, el('div', { class: 'stat-row' }, [['A faturar', sum('total', ['aberto', 'conferido']), 'c-amber'], ['Faturado', sum('total', ['faturado']), 'c-blue'], ['Recebido', sum('total', ['pago']), 'c-green'], ['Reembolsar equipe', sum('reembInsp', ['aberto', 'conferido']), 'c-red']].map(function (x) {
-    return el('div', { class: 'stat' }, el('div', { class: 'stat-ic ' + x[2] }, ic('dollar')), el('div', {}, el('div', { class: 'stat-l', text: x[0] }), el('div', { class: 'stat-n', text: brl(x[1]) }))); })));
-  add(root, el('div', { class: 'svy-sel', style: 'margin:12px 0' }, [['todas', 'Todas']].concat(Object.keys(SVY_FST).map(function (k) { return [k, SVY_FST[k][0]]; })).map(function (x) { return el('button', { type: 'button', class: f0 === x[0] ? 'on' : '', text: x[1], on: { click: function () { SVY.finF = x[0]; renderSvy(); } } }); })));
+  add(root, el('div', { class: 'svy-sel', style: 'margin:0 0 12px' }, el('button', { type: 'button', on: { click: function () { svyFinCsv(rows); } } }, ic('download'), document.createTextNode(' CSV')), [['todas', 'Todas']].concat(Object.keys(SVY_FST).map(function (k) { return [k, SVY_FST[k][0]]; })).map(function (x) { return el('button', { type: 'button', class: f0 === x[0] ? 'on' : '', text: x[1], on: { click: function () { SVY.finF = x[0]; renderSvy(); } } }); })));
   add(root, el('div', { class: 'panel2' }, el('div', { class: 'clr-tw' }, el('table', { class: 'tbl svy-tbl' }, el('thead', {}, el('tr', {}, ['OS', 'Cliente', 'Local / navio', 'Data', 'Equipe', 'Horas', 'Diárias', 'Despesas', 'A faturar', 'Situação'].map(function (h) { return el('th', { text: h }); }))),
     el('tbody', {}, rows.length ? rows.map(function (x) { var o = x[0], f = x[1]; return el('tr', { class: 'svy-click', on: { click: function () { svyOpen(o.id, 'fin'); } } }, el('td', { text: o.num }), el('td', {}, el('b', { text: o.cliente })), el('td', { text: svyPlace(o) }), el('td', { text: String(o.inicio || '').slice(0, 10) }), el('td', { text: (o.equipe || []).join(', ') }),
       el('td', { class: 'num', text: f.horas.toFixed(1).replace('.', ',') }), el('td', { class: 'num', text: String(f.dias) }), el('td', { class: 'num', text: brl(f.desp) }), el('td', { class: 'num' }, el('b', { text: brl(f.total) })), el('td', {}, el('span', { class: 'chip ' + SVY_FST[f.st][1], text: SVY_FST[f.st][0] }))); })
@@ -14877,6 +15151,19 @@ function svyDemo() {
   hi.vols.forEach(function (v, i) { v.tipo = 'Wooden Box'; v.ini = dd(-4) + ' ' + (i < 7 ? '15:50' : '19:' + pad2(10 + i * 5)); if (i === 2 || i === 5 || i === 6) v.dano = 'Simbologia "não empilhar" com volumes empilhados por cima'; });
   hi.mat = [{ id: svyId(), cat: 'lashing', q: '12', mat: 'Cinta com catraca', cap: '5', un: 'MSL' }];
   hi.veic = { transp: 'ELO', placas: 'RLF7B66 / RLF7A5' };
+  // financeiro de exemplo: logística, adiantamentos, fechamento enviado e um draft já com NF
+  D.pessoas[0].pix = 'joao.bispo@portsidesuportelogistico.com.br'; D.pessoas[0].titular = 'João Bispo'; D.pessoas[2].pix = '(13) 99999-0000'; D.pessoas[2].banco = 'Itaú · 0000 · 12345-6';
+  tr.log = { itens: [{ id: svyId(), cat: 'Hotel', desc: 'Pousada perto da subestação · 2 noites', qtd: 2, unit: 260, st: 'reservado' }, { id: svyId(), cat: 'Carro / locação', desc: 'Localiza · retirada Santos', qtd: 3, unit: 180, st: 'reservado' }, { id: svyId(), cat: 'Alimentação', desc: 'diária de alimentação', qtd: 3, unit: 90, st: 'reservar' }] };
+  tr.fin.adiant = [{ id: svyId(), pessoa: 'João Bispo', valor: 800, forma: 'PIX', at: dd(-1) + ' 17:00', by: 'Felipe Mangolini' }];
+  var di = D.os.filter(function (o) { return o.navio === 'INDUSTRIAL DIAMOND'; })[0];
+  if (di) { di.fin = { adiant: [{ id: svyId(), pessoa: 'Marcelo Nascimento', valor: 500, forma: 'PIX', at: dd(-1) + ' 16:00', by: 'João Bispo' }], desp: [{ id: svyId(), cat: 'Uber / táxi', valor: 86.4, desc: 'rodoviária → Sepetiba', pago: 'inspetor', reemb: true, at: t0 + ' 06:40', by: 'Marcelo Nascimento' }, { id: svyId(), cat: 'Passagem de ônibus', valor: 229.99, desc: 'São Vicente x Rio de Janeiro', pago: 'inspetor', reemb: true, at: dd(-1) + ' 22:00', by: 'Marcelo Nascimento' }, { id: svyId(), cat: 'Alimentação', valor: 248.5, desc: 'almoço e jantar', pago: 'inspetor', reemb: true, at: t0 + ' 12:30', by: 'Marcelo Nascimento' }],
+    fech: { 'marcelo nascimento': { nome: 'Marcelo Nascimento', st: 'enviado', hist: [{ at: t0 + ' 21:10', by: 'Marcelo Nascimento', acao: 'Enviado para aprovação' }] } } };
+    di.msgs = (di.msgs || []).concat([{ k: 'log:pres', t: 'Me faço presente', at: t0 + ' 07:10', by: 'Marcelo Nascimento', text: 'Bom dia a todos! Nos fazemos presentes no costado do M/V INDUSTRIAL DIAMOND, às 07:10.' }, { k: 'log:fim', t: 'Término', at: t0 + ' 19:40', by: 'Marcelo Nascimento', text: 'Operação de carregamento finalizada às 19:40.' }]); }
+  hi.fin = { desp: [{ id: svyId(), cat: 'Uber / táxi', valor: 302.88, desc: 'Guarulhos ida e volta', pago: 'empresa', reemb: true, at: dd(-4) + ' 14:10', by: 'Marcelo Nascimento' }] };
+  D.drseq = 1; D.drafts = [{ id: svyId(), num: 'DR-0001/' + d.getFullYear(), cliente: 'HITACHI', ref: 'PO 4500231877', local: 'GUARULHOS/SP', osn: hi.num, periodo: dd(-4), os: [hi.id], st: 'nf', nf: '1287', nfAt: dd(-3), venc: dd(-1),
+    itens: [{ qtd: 1, desc: 'ATENDIMENTO - CARGO CONDITION + CARREGAMENTO - ' + dd(-4).slice(0, 5) + ' (HITACHI GUARULHOS)', unit: 1200, os: hi.id }, { qtd: 1, desc: 'HORAS EXTRAS - ' + dd(-4).slice(0, 5), unit: 150, os: hi.id }, { qtd: 1, desc: 'UBER - (GUARULHOS) - ' + dd(-4).slice(0, 5), unit: 302.88, os: hi.id }],
+    criado: dd(-4) + ' 21:00', by: 'Felipe Mangolini', hist: [{ at: dd(-4) + ' 21:00', by: 'Felipe Mangolini', acao: 'Draft criado' }, { at: dd(-3) + ' 09:00', by: 'Felipe Mangolini', acao: 'Enviado ao cliente para aprovação' }, { at: dd(-3) + ' 14:00', by: 'Felipe Mangolini', acao: 'Aprovado pelo cliente' }, { at: dd(-3) + ' 16:00', by: 'Felipe Mangolini', acao: 'NF 1287 emitida' }] }];
+  hi.fin.st = 'faturado';
   return D;
 }
 </script>
@@ -14887,6 +15174,35 @@ function svyDemo() {
 .svy-chk td{vertical-align:middle}.svy-chk tr.svy-ok td{background:color-mix(in srgb,var(--ok) 7%,var(--surface))}.svy-chk tr.svy-na td{opacity:.6}
 .svy-act{text-align:right;white-space:nowrap}.svy-act>*{margin-left:6px;vertical-align:middle}
 .svy-msg{white-space:pre-wrap;font:13.5px/1.5 var(--font);background:color-mix(in srgb,#1fa855 7%,var(--surface));border:1px solid color-mix(in srgb,#1fa855 30%,var(--line));border-radius:12px 12px 12px 3px;padding:12px 14px;margin:0;max-height:420px;overflow:auto}
+.svy-hic{width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;flex:none;background:var(--surface-2);color:var(--accent)}.svy-hic .ic{width:16px;height:16px}
+.svy-hic.c-amber{background:#FAEEDA;color:#854F0B}.svy-hic.c-purple{background:#EEEDFE;color:#534AB7}.svy-hic.c-blue{background:#E6F1FB;color:#185FA5}.svy-hic.c-teal{background:#E1F5EE;color:#0F6E56}.svy-hic.c-green{background:#EAF3DE;color:#3B6D11}.svy-hic.c-red{background:#FCEBEB;color:#A32D2D}.svy-hic.c-gray{background:#EFEFEF;color:#5E5E5E}
+.svy-facts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.svy-fact{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600;background:var(--surface)}.svy-fact .ic{width:14px;height:14px;color:var(--accent)}
+.svy-rot{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.svy-rot-s{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
+.svy-rot-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.svy-rot-h i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:11.5px;font-weight:800}.svy-rot-h .sub{margin-left:auto;font-size:11.5px}
+.svy-rot ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}.svy-rot li{display:flex;gap:7px;align-items:baseline;font-size:13px;line-height:1.35}.svy-rot li em{font-style:normal;color:var(--muted);font-size:11.5px}
+.svy-rot li.lash{background:#FFF7E8;border-radius:6px;padding:3px 5px;margin:0 -5px}.svy-k{flex:none;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;border-radius:5px;padding:2px 6px}
+.svy-k.c-purple{background:#EEEDFE;color:#3C3489}.svy-k.c-blue{background:#E6F1FB;color:#0C447C}.svy-k.c-teal{background:#E1F5EE;color:#085041}.svy-k.c-green{background:#EAF3DE;color:#27500A}
+.svy-adl{border-top:1px solid var(--line);padding:6px 14px}.svy-adi{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}.svy-adi span{flex:1}.svy-adi .ic{width:16px;height:16px;color:#0F6E56}
+.svy-bal{border-radius:16px;padding:16px 18px;margin-bottom:14px;color:#fff;background:linear-gradient(135deg,#0B2444,#17497F);box-shadow:0 14px 30px -18px rgba(11,36,68,.7)}
+.svy-bal.neg{background:linear-gradient(135deg,#5b1414,#A32D2D)}.svy-bal.pos{background:linear-gradient(135deg,#063b2f,#0F6E56)}
+.svy-bal,.svy-bal b{color:#fff!important}.svy-bal .pg-k{color:rgba(255,255,255,.72)!important}.svy-bal-n i{color:#fff}.svy-bal-h{display:flex;align-items:flex-start;gap:10px;justify-content:space-between}.svy-bal-h b{font:800 20px var(--font)}
+.svy-bal-n{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin:14px 0 12px}.svy-bal-n>div{display:flex;flex-direction:column;gap:2px}.svy-bal-n span{font-size:12px;color:rgba(255,255,255,.75)}.svy-bal-n b{font:700 18px var(--font);font-variant-numeric:tabular-nums}
+.svy-bal-n i{font-style:normal;font-size:20px;opacity:.6;padding-bottom:2px}.svy-bal-s b{font-size:28px!important}.svy-bal-a{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.svy-bal-a .btn:not(.primary){background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff}.svy-bal-a .sub{color:rgba(255,255,255,.85)}
+.svy-nn{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:#854F0B;background:#FAEEDA;border-radius:5px;padding:1px 6px}.svy-dotst{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted)}.svy-dotst.ok{background:var(--ok)}.svy-dotst.warn{background:var(--warn)}.svy-dotst.bad{background:#c0392b}
+.svy-bank{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:2px}
+.svy-kh{display:flex;align-items:baseline;gap:10px;margin:16px 0 8px}.svy-kh b{font:800 15px var(--font)}
+.svy-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}.svy-kpi{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit;color:inherit;transition:transform .12s,box-shadow .12s}
+.svy-kpi:hover{transform:translateY(-1px);box-shadow:0 10px 22px -16px rgba(11,36,68,.5)}.svy-kpi-h{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted)}.svy-kpi>b{font:800 21px var(--font);font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.svy-kpi.c-red{border-color:#F09595}.svy-neg{color:#A32D2D}.svy-pos{color:#0F6E56}
+.svy-pp-even{grid-template-columns:1.4fr 1fr!important;margin-top:14px}
+.svy-bar{display:grid;grid-template-columns:120px 1fr auto;gap:10px;align-items:center;padding:5px 0;font-size:13px}.svy-bar>div{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}.svy-bar i{display:block;height:100%;background:linear-gradient(90deg,#17497F,#3FC6B6);border-radius:99px}.svy-bar b{font-variant-numeric:tabular-nums}
+.svy-flow{display:flex;margin:4px 0 14px;overflow-x:auto}.svy-flow-s{flex:1;min-width:110px;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted)}
+.svy-flow-s:first-child{border-radius:12px 0 0 12px}.svy-flow-s:last-child{border-radius:0 12px 12px 0}.svy-flow-s+.svy-flow-s{border-left:0}
+.svy-flow-s i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);font-size:11.5px;font-weight:800;flex:none}.svy-flow-s i .ic{width:13px;height:13px}
+.svy-flow-s.done{color:var(--ok)}.svy-flow-s.done i{background:var(--ok);color:#fff}.svy-flow-s.on{background:#EEF4FB;color:var(--ink);border-color:var(--accent)}.svy-flow-s.on i{background:var(--accent);color:#fff}
+.svy-drh{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.svy-drt input.num{text-align:right}.svy-drt tfoot td{background:#E8F7F4;font-size:15px;padding:10px 12px}
+.svy-drpick{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}.svy-drpi{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+@media(max-width:760px){.svy-drh{grid-template-columns:1fr 1fr}.svy-drh .f{grid-column:auto!important}.svy-pp-even{grid-template-columns:1fr!important}.svy-bal-s b{font-size:24px!important}.svy-bar{grid-template-columns:90px 1fr auto}}
 .svy-sel{display:flex;flex-wrap:wrap;gap:6px}.svy-sel button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 13px;font:600 13px var(--font);color:var(--ink);cursor:pointer;min-height:38px}
 .svy-sel button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .svy-nf-b{margin-top:12px;width:100%;border:1.5px dashed var(--line);background:var(--surface-2);border-radius:12px;padding:8px;cursor:pointer}.svy-nf{min-height:84px;display:grid;place-items:center}.svy-nf img{max-height:180px;max-width:100%;border-radius:8px}.svy-nf .svy-sh-ic{display:flex;flex-direction:column;gap:4px;align-items:center;color:var(--accent);font-weight:600;font-size:13px}
@@ -14904,7 +15220,7 @@ function svyDemo() {
 .svy-inst-h{display:flex;align-items:center;gap:12px;margin-bottom:8px}.svy-inst-n{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800}
 .svy-inst-l{margin:6px 0 4px 2px;padding-left:22px;display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.45}.svy-inst-l li::marker{font-weight:800;color:var(--accent)}
 .svy-inst-x{font-size:13px;color:var(--muted);margin-top:8px}.svy-inst-a{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
-.svy-det>summary{cursor:pointer;list-style:none}.svy-det>summary::-webkit-details-marker{display:none}
+.svy-det>summary{cursor:pointer;list-style:none}.svy-det>summary::after{content:'▾';margin-left:8px;color:var(--muted)}.svy-det:not([open])>summary::after{content:'▸'}.svy-det>summary::-webkit-details-marker{display:none}
 .svy-cp{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:10px;margin-bottom:12px;box-shadow:0 6px 18px -14px rgba(11,36,68,.4)}
 .svy-cp-r{display:flex;gap:8px;align-items:flex-end}.svy-cp-r textarea{flex:1;resize:vertical;min-height:46px;font-size:15px}.svy-cp-s{height:46px;width:52px;justify-content:center;background:#1fa855;border-color:#1fa855}
 .svy-cp-f{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12.5px;flex-wrap:wrap}.svy-cp-h .chip{font-size:11.5px}
