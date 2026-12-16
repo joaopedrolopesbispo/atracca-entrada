@@ -14049,13 +14049,15 @@ var SVY_MSG = {
   volume: function (o, v) { return (v.porao ? '*' + v.porao + '*\n\n' : '') + 'Volume: ' + (v.vol || '') + '\nS/N: ' + (v.sn || '') + '\n\nInício: ' + svyHm(v.ini) + '\nTérmino: ' + svyHm(v.fim) + '\n\nRemarks: ' + (v.remPos || 'Não houve alterações das condições encontradas na pré inspeção.'); },
   carreg: function (o, v) { var L = (o.mat || []).filter(function (m) { return m.cat === 'lashing' && (!m.grp || m.grp === v.id); }); return 'Registro do carregamento do ' + svyVolLabel(v) + (o.local ? ' na ' + o.local : '') + ':\n\nInício: ' + svyHm(v.ini) + '\nTérmino: ' + svyHm(v.fim) + '\n\nLashing aplicado:\n\n' + (L.map(svyMatPt).join('\n') || '(registre na aba Materiais)'); },
   periodo: function (o) {
-    var rows = (o.sof || []).slice().sort(function (a, b) { return (dmyMs(a.a) || 0) - (dmyMs(b.a) || 0); }); if (!rows.length) return 'Sem eventos no SOF ainda.';
-    var blk = {}, base = 2; rows.forEach(function (r) { var ms = dmyMs(r.a), d0 = Math.floor(ms / 864e5) * 864e5, h = (ms - d0) / 3.6e6, k = d0 + (Math.floor((h - base + 24) % 24 / 6) * 6 + base) * 3.6e6 - (h < base ? 864e5 : 0); (blk[k] = blk[k] || []).push(r); });
+    // a bordo: o report começa na atracação (o que foi antes, na área de armazenagem, vai nos reports do próprio volume); informações do navio não entram
+    var t0 = svyHasShip(o) && o.nav && o.nav.atracado ? dmyMs(o.nav.atracado) - 3 * 36e5 : -Infinity;
+    var rows = (o.sof || []).filter(function (r) { return r.s0 !== 'Navio' && (dmyMs(r.a) || 0) >= t0; }).sort(function (a, b) { return (dmyMs(a.a) || 0) - (dmyMs(b.a) || 0); }); if (!rows.length) return 'Sem eventos no SOF ainda.';
+    var blk = {}, base = 2; rows.forEach(function (r) { var ms = dmyMs(r.a) + 10 * 6e4, d0 = Math.floor(ms / 864e5) * 864e5, h = (ms - d0) / 3.6e6, k = d0 + (Math.floor((h - base + 24) % 24 / 6) * 6 + base) * 3.6e6 - (h < base ? 864e5 : 0); (blk[k] = blk[k] || []).push(r); });
     var V = o.vols || [], tot = V.length, tn = V.length && V.every(function (v) { return v.tipo === 'Trafo'; }) ? 'transformadores' : 'volumes';
     var f = function (ms) { var d = new Date(ms); return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()); };
     return Object.keys(blk).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { var end = k + 6 * 3.6e6, d = new Date(k), done = V.filter(function (v) { return v.fim && dmyMs(v.fim) <= end; }).length;
       return (svyHasShip(o) ? 'M/v ' + o.navio : o.local) + '\n \n' + pad2(d.getUTCDate()) + '/' + pad2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + '\nPeríodo: ' + f(k) + 'x' + f(end) + '\n*' + (o.terno || 'Terno Único') + '*\n\n' +
-        blk[k].map(function (r) { return svyHm(r.a) + (r.b ? ' - ' + svyHm(r.b) : '') + ': ' + svySofText(r) + '.'; }).join('\n') + '\n\nSaldo total: ' + pad2(tot) + ' ' + tn + '\n\nSaldo ' + svyVerb(o) + ': ' + pad2(done) + '\n\nSaldo restante: ' + pad2(tot - done); }).join('\n------------------------------\n');
+        blk[k].map(function (r) { return svyHm(r.a) + (r.b ? ' - ' + svyHm(r.b) : '') + ': ' + svySofText(r) + '.'; }).join('\n') + '\n\nSaldo total: ' + pad2(tot) + ' ' + tn + '\n\nSaldo ' + svyVerb(o) + ': ' + pad2(done) + ' ' + (done === 1 ? tn.replace(/es$|s$/, '') : tn) + '\n\nSaldo restante: ' + pad2(tot - done) + ' ' + (tot - done === 1 ? tn.replace(/es$|s$/, '') : tn); }).join('\n------------------------------\n');
   },
   sof: function (o) { var rows = (o.sof || []).slice().sort(function (a, b) { return (dmyMs(a.a) || 0) - (dmyMs(b.a) || 0); }); return 'Prezados,\n\nSegue abaixo o SOF da referida operação.\nLocal: ' + (o.local || '') + (o.cidade ? ' – ' + o.cidade + (o.uf ? '/' + o.uf : '') : '') + '\nEscopo: ' + (o.escopo || '') + '\n\n' + rows.map(function (r) { return r.a + (r.b ? ' - ' + (svyDay(r.b) === svyDay(r.a) ? svyHm(r.b) : r.b) : '') + ' - ' + svySofText(r); }).join('\n'); }
 };
@@ -14380,7 +14382,7 @@ function svyVolOpPanel(o, v, E, of_, run) {
 // ---------------------------------------------------------------- Diário do campo: cada passo é uma mensagem curta com horário e local, como nos grupos, e já vira linha do SOF
 var SVY_PAR = ['chuva', 'vento', 'refeição dos colaboradores', 'troca de turno', 'aguardando material', 'aguardando linha de eixo / carreta', 'aguardando pessoal do terminal', 'pane no equipamento', 'condição de iluminação'];
 var SVY_PAR_EV = { 'chuva': 'Paralisado por chuva', 'vento': 'Paralisado por vento', 'refeição dos colaboradores': 'Refeição dos colaboradores', 'troca de turno': 'Troca de turno', 'aguardando material': 'Aguardando material', 'aguardando linha de eixo / carreta': 'Aguardando chegada da carreta / linha de eixo', 'aguardando pessoal do terminal': 'Aguardando pessoal do terminal', 'condição de iluminação': 'Paralisado por condição de iluminação' };
-var SVY_UPD = ['Operação segue normalmente.', 'Montagem da fogueira em andamento.', 'Montagem dos trilhos em andamento.', 'Ripagem em andamento.', 'Macaqueamento em andamento.', 'Peação em andamento.', 'Aguardando a chegada da linha de eixo.', 'Aguardando o responsável para acompanhar até a área.'];
+var SVY_UPD = ['Operação segue normalmente.', 'O embarque segue com carga de terceiros.', 'Trabalho de solda e lashing a bordo em andamento.', 'Inspetor se ausenta do local e retorna na próxima etapa.', 'Passagem de turno ao inspetor do próximo turno.', 'Montagem da fogueira em andamento.', 'Montagem dos trilhos em andamento.', 'Ripagem em andamento.', 'Macaqueamento em andamento.', 'Peação em andamento.', 'Aguardando a chegada da linha de eixo.', 'Aguardando o responsável para acompanhar até a área.'];
 function svyOnde(o) { return svyHasShip(o) ? 'no costado do M/V ' + o.navio + (o.local ? ' (' + o.local + ')' : '') : 'no local' + (o.local ? ' (' + o.local + ')' : ''); }
 function svyOpenRow(o, re) { return (o.sof || []).filter(function (r) { return r.per && !r.b && re.test(r.s0 || r.ev || ''); }).slice(-1)[0] || null; }
 var SVY_LOG = [
@@ -15886,9 +15888,9 @@ function svyCoord(root) {
 }
 
 // ================================================================ CAMPO · MODO RÁPIDO: um toque registra, entra no SOF e copia o texto para colar no grupo
-var SVY_QWAIT = ['aguardando a chegada do caminhão', 'aguardando a linha de eixo', 'aguardando o guindaste', 'aguardando a empilhadeira', 'aguardando a equipe de içamento', 'aguardando a liberação do terminal', 'aguardando a atracação do navio', 'aguardando a documentação / nota fiscal', 'aguardando o cliente', 'aguardando a escolta', 'aguardando a liberação da Receita Federal', 'aguardando a transportadora'];
-var SVY_QPAR = ['chuva', 'vento', 'refeição dos colaboradores', 'troca de turno', 'pane no equipamento', 'condição de iluminação', 'falta de energia', 'ordem do terminal', 'interdição da área', 'manutenção do equipamento', 'ajuste de lashing', 'falta de material', 'incidente de segurança', 'fim do expediente'];
-var SVY_QOCC = ['Avaria constatada no volume', 'Embalagem danificada', 'Carga molhada / sinais de umidade', 'Divergência de quantidade', 'Divergência de documento / nota fiscal', 'Lacre rompido ou divergente', 'Veículo reprovado na inspeção', 'Quase acidente registrado', 'Acidente no local', 'Operação adiada', 'Operação cancelada pelo cliente', 'Mudança de local da operação'];
+var SVY_QWAIT = ['aguardando a chegada do volume ao costado', 'aguardando estivadores', 'aguardando o prático / POB', 'aguardando a sequência de embarque', 'aguardando material de lashing', 'aguardando a chegada do caminhão', 'aguardando a linha de eixo', 'aguardando o guindaste', 'aguardando a empilhadeira', 'aguardando a equipe de içamento', 'aguardando a liberação do terminal', 'aguardando a atracação do navio', 'aguardando a documentação / nota fiscal', 'aguardando o cliente', 'aguardando a escolta', 'aguardando a liberação da Receita Federal', 'aguardando a transportadora'];
+var SVY_QPAR = ['embarque de carga de terceiros', 'movimentação de tampões', 'correção do lastro', 'preparativos a bordo', 'inspeção dos guinchos', 'refeição da tripulação', 'troca de turno do terminal', 'solda dos olhais a bordo', 'terno dispensado', 'chuva', 'vento', 'refeição dos colaboradores', 'troca de turno', 'pane no equipamento', 'condição de iluminação', 'falta de energia', 'ordem do terminal', 'interdição da área', 'manutenção do equipamento', 'ajuste de lashing', 'falta de material', 'incidente de segurança', 'fim do expediente'];
+var SVY_QOCC = ['Material de lashing incompleto (faltam manilhas)', 'Linha de eixo não consegue pescar o volume', 'Atraso da transportadora (trânsito)', 'Alteração na sequência de embarque', 'Soldagem de olhais necessária a bordo', 'Avaria constatada no volume', 'Embalagem danificada', 'Carga molhada / sinais de umidade', 'Divergência de quantidade', 'Divergência de documento / nota fiscal', 'Lacre rompido ou divergente', 'Veículo reprovado na inspeção', 'Quase acidente registrado', 'Acidente no local', 'Operação adiada', 'Operação cancelada pelo cliente', 'Mudança de local da operação'];
 function svyCMode() { try { return localStorage.getItem('atr_svy_cmode') === 'full' ? 'full' : 'quick'; } catch (e) { return SVY.cmode || 'quick'; } }
 function svyCModeSet(m) { SVY.cmode = m; try { localStorage.setItem('atr_svy_cmode', m); } catch (e) { } renderSvy(); window.scrollTo(0, 0); }
 function svyQSnap(o) { return JSON.stringify({ sof: o.sof || [], msgs: o.msgs || [], st: o.st, fimCampo: o.fimCampo || '', vols: o.vols || [] }); }
@@ -15940,11 +15942,15 @@ function svyTCampoQuick(pane, o) {
     oPar ? b('ret', 'Retomada', 'run', 'parado desde ' + svyHm(oPar.a)) : pick('par', 'Paralisação', '', 'escolher o motivo'),
     pick('upd', 'Atualização', '', 'andamento'),
     pick('occ', 'Ocorrência', '', 'avaria, divergência…'),
+    svyHasShip(o) ? pick('nav', 'Navio', '', 'ETB, POB, berço') : null,
+    /^(LT|LS|CC)$/.test(o.tipo) ? b('veic', 'Dados do veículo', (o.veic || {}).motorista ? 'ok' : '', (o.veic || {}).motorista || 'motorista, placas', function () { svyQVeic(o); }) : null,
     b('fim', 'Término da operação', ok('fim'), done('fim')),
     b('sai', 'Saída do local', ok('sai'), done('sai')));
-  var X = { espera: ['Aguardando o quê?', SVY_QWAIT, function (t) { svyQDo(o, 'espera', t, 'Aguardando'); }], par: ['Motivo da paralisação', SVY_QPAR, function (t) { svyQDo(o, 'par', t, 'Paralisação'); }], upd: ['Andamento', SVY_UPD, function (t) { svyQDo(o, 'upd', t, 'Atualização'); }], occ: ['Ocorrência', SVY_QOCC, function (t) { svyQDo(o, 'upd', 'Ocorrência: ' + t.charAt(0).toLowerCase() + t.slice(1) + '.', 'Ocorrência'); }] }[SVY.qx];
+  var X = { espera: ['Aguardando o quê?', SVY_QWAIT, function (t) { svyQDo(o, 'espera', t, 'Aguardando'); }], par: ['Motivo da paralisação', SVY_QPAR, function (t) { svyQDo(o, 'par', t, 'Paralisação'); }], upd: ['Andamento', SVY_UPD, function (t) { svyQDo(o, 'upd', t, 'Atualização'); }], nav: ['Informação do navio', SVY_QNAV, function (t) { if (/__/.test(t)) { SVY.qnav = t; renderSvy(); } else svyQNav(o, t, ''); }], occ: ['Ocorrência', SVY_QOCC, function (t) { svyQDo(o, 'upd', 'Ocorrência: ' + t.charAt(0).toLowerCase() + t.slice(1) + '.', 'Ocorrência'); }] }[SVY.qx];
+  if (X && SVY.qx === 'nav' && SVY.qnav) { var ni = el('input', { class: 'in', placeholder: SVY.qnav.indexOf('berço') >= 0 ? 'ex.: 302' : SVY.qnav.indexOf('Sequência') >= 0 ? 'ex.: 1º A24165, 2º A25069' : 'ex.: 13/12 às 15:30' });
+    X = ['Informação do navio', [], null]; var navF = el('div', { class: 'svy-qx-f' }, el('span', { text: SVY.qnav.replace('__', '…') }), ni, el('button', { class: 'btn primary', on: { click: function () { if (!trim(ni.value)) { toast('Preencha o valor.', true); return; } var t = SVY.qnav; SVY.qnav = null; svyQNav(o, t, ni.value); } } }, ic('check'), document.createTextNode(' Registrar'))); setTimeout(function () { ni.focus(); }, 50); }
   var sub = X && E ? el('div', { class: 'svy-qx' }, el('div', { class: 'svy-qx-h' }, el('b', { text: X[0] }), el('button', { class: 'iconbtn', 'aria-label': 'fechar', on: { click: function () { SVY.qx = null; renderSvy(); } } }, ic('x'))), el('div', { class: 'svy-qx-l' }, X[1].map(function (t) { return el('button', { type: 'button', text: t.charAt(0).toUpperCase() + t.slice(1).replace(/\.$/, ''), on: { click: function () { X[2](t); } } }); }),
-    el('button', { type: 'button', class: 'alt', text: 'Outro (escrever)', on: { click: function () { var k = SVY.qx === 'occ' ? 'upd' : SVY.qx; SVY.qx = null; svyLogDlg(o, k); } } }))) : null;
+    SVY.qx === 'nav' ? null : el('button', { type: 'button', class: 'alt', text: 'Outro (escrever)', on: { click: function () { var k = SVY.qx === 'occ' ? 'upd' : SVY.qx; SVY.qx = null; svyLogDlg(o, k); } } })), typeof navF !== 'undefined' && navF ? navF : null) : null;
   add(pane, el('div', { class: 'panel2 svy-cs svy-q1' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Registrar' }), el('span', { class: 'sub', text: 'um toque: grava o horário, entra no SOF e copia o texto' })), el('div', { class: 'panel2-b' }, sub, grid)));
   // CAIXA 2 · mensagem para colar no grupo
   var last = q || (function () { var m = (o.msgs || []).slice(-1)[0]; return m ? { text: m.text, at: m.at, old: true } : null; })();
@@ -15952,15 +15958,17 @@ function svyTCampoQuick(pane, o) {
     el('div', { class: 'panel2-b' }, last ? el('div', { class: 'svy-qm' }, el('div', { class: 'svy-qm-t', text: last.text.replace(/\*/g, '') }),
       (function () { var mm = (o.msgs || []).filter(function (m) { return m.text === last.text; }).slice(-1)[0]; return mm && mm.wa ? el('div', { class: 'svy-wa-ok' }, ic('check'), document.createTextNode(' Enviado ao grupo às ' + svyHm(mm.wa.at))) : null; })(),
       el('div', { class: 'svy-qm-a' }, svyWaOn(o) && E ? el('button', { class: 'btn primary', on: { click: function () { svyWaPush(o, last.text); } } }, ic('send'), document.createTextNode(' Enviar ao grupo')) : null, el('button', { class: 'btn' + (svyWaOn(o) && E ? '' : ' primary'), on: { click: function () { svyCopy(last.text); } } }, ic('copy'), document.createTextNode(' Copiar')), svyWaOn(o) ? null : el('button', { class: 'btn', on: { click: function () { svySendWa(o, last.text); } } }, ic('send'), document.createTextNode(' WhatsApp')),
-        q && E ? el('button', { class: 'btn', on: { click: function () { var k = q.k; svyQUndo(o); svyLogDlg(o, k); } } }, ic('timer'), document.createTextNode(' Corrigir horário')) : null, q && E ? el('button', { class: 'btn', on: { click: function () { svyQUndo(o); } } }, ic('refresh'), document.createTextNode(' Desfazer')) : null)) : el('div', { class: 'sub', text: 'Toque num registro e o texto aparece aqui, pronto para colar.' }),
+        q && E && !q.noUndo && SVY_LOG.some(function (L) { return L.k === q.k; }) ? el('button', { class: 'btn', on: { click: function () { var k = q.k; svyQUndo(o); svyLogDlg(o, k); } } }, ic('timer'), document.createTextNode(' Corrigir horário')) : null, q && E && !q.noUndo ? el('button', { class: 'btn', on: { click: function () { svyQUndo(o); } } }, ic('refresh'), document.createTextNode(' Desfazer')) : null)) : el('div', { class: 'sub', text: 'Toque num registro e o texto aparece aqui, pronto para colar.' }),
       svyWaOn(o) && E ? el('label', { class: 'ev-chk svy-wa-auto' }, el('input', { type: 'checkbox', checked: svyWaAuto(), on: { change: function (e) { svyWaAutoSet(e.target.checked); } } }), el('span', { text: 'Enviar direto ao grupo a cada registro (sem conferir)' })) : null,
       !svyWaOn(o) && svyWaUp() && svyIsGestor() ? el('button', { class: 'btn sm', style: 'margin-bottom:8px', on: { click: function () { svyWaPick(o); } } }, ic('link'), document.createTextNode(' Vincular o grupo do WhatsApp desta OS')) : null,
+      (o.sof || []).length ? el('div', { class: 'svy-qm-a', style: 'margin-bottom:10px' }, el('button', { class: 'btn sm', on: { click: function () { svyQPer(o); } } }, ic('list'), document.createTextNode(' Report do período (SOF + saldo)'))) : null,
       svyComposer(o, E))));
+  if (V.length || E) add(pane, svyQVolPanel(o, E));
   // FOTOS · escolhe o volume e fotografa
   if (E || (o.fotos || []).length) {
     var cnt = function (id) { return (o.fotos || []).filter(function (p) { return p.vol === id && !p.extra; }).length; }, fase = has('ini') ? 'op' : 'cc';
-    add(pane, el('div', { class: 'panel2 svy-cs svy-q3' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Fotos' }), el('span', { class: 'sub', text: 'toque no volume e fotografe' }), el('div', { class: 'spacer' }), E || svyIsGestor() ? el('button', { class: 'btn sm', on: { click: function () { svyVolPaste(o); } } }, ic('copy'), document.createTextNode(' Colar lista')) : null),
-      el('div', { class: 'panel2-b' }, el('div', { class: 'svy-qv' }, V.map(function (v) { var n = cnt(v.id); return el('button', { class: 'svy-qv-b' + (n ? ' ok' : ''), disabled: !E, on: { click: function () { svyShoot(o, v, '', 'Geral', fase); } } }, ic('camera'), el('div', {}, el('b', { text: v.vol || '—' }), el('span', { text: [v.ident ? 'ID ' + v.ident : '', v.sn ? 'S/N ' + v.sn : ''].filter(Boolean).join(' · ') || svyVolLabel(v) }), el('em', { text: n ? n + ' foto' + (n > 1 ? 's' : '') : 'sem foto' }))); }),
+    add(pane, el('div', { class: 'panel2 svy-cs svy-q3' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Fotos' }), el('span', { class: 'sub', text: 'foto de volume: câmera ao lado do volume' })),
+      el('div', { class: 'panel2-b' }, el('div', { class: 'svy-qv' }, [].map(function (v) { var n = cnt(v.id); return el('button', { class: 'svy-qv-b' + (n ? ' ok' : ''), disabled: !E, on: { click: function () { svyShoot(o, v, '', 'Geral', fase); } } }, ic('camera'), el('div', {}, el('b', { text: v.vol || '—' }), el('span', { text: [v.ident ? 'ID ' + v.ident : '', v.sn ? 'S/N ' + v.sn : ''].filter(Boolean).join(' · ') || svyVolLabel(v) }), el('em', { text: n ? n + ' foto' + (n > 1 ? 's' : '') : 'sem foto' }))); }),
         el('button', { class: 'svy-qv-b gen', disabled: !E, on: { click: function () { svyShoot(o, null, '', 'Geral', fase); } } }, ic('camera'), el('div', {}, el('b', { text: 'Geral' }), el('span', { text: 'local, veículo, navio' }), el('em', { text: cnt('') ? cnt('') + ' foto(s)' : '' }))),
         el('button', { class: 'svy-qv-b gen', disabled: !E, on: { click: function () { svyPhotoDlg(o, { grp: 'Additional photos' }); } } }, ic('plus'), el('div', {}, el('b', { text: 'Adicionais' }), el('span', { text: 'com descrição' }), el('em', { text: (o.fotos || []).filter(function (p) { return p.extra; }).length ? (o.fotos || []).filter(function (p) { return p.extra; }).length + ' foto(s)' : '' })))))));
   }
@@ -15972,6 +15980,7 @@ function svyTCampoQuick(pane, o) {
 
 // ================================================================ CENÁRIOS DE DEMONSTRAÇÃO (só na demonstração): monta uma operação já no ponto de cada situação
 var SVY_SCEN = [
+  ['costado', 'Campo', 'Embarque no costado · BP TSEA · Industrial Diamond', 'Caso real: 2 trafos (A24165 e A25069), carregamento na área EP, navio no berço 302, pré-inspeção, conexão, embarque por porão, reports por período, solda e lashing a bordo pendentes.'],
   ['normal', 'Campo', 'Dia normal completo', 'Da chegada à saída, com DDS, inspeção, início, atualização e término. SOF e mensagens prontos.'],
   ['portaria', 'Campo', 'Aguardando liberação na portaria', 'Inspetor chegou e espera a liberação de acesso. O botão vira "Acesso liberado".'],
   ['chuva', 'Campo', 'Operação paralisada por chuva', 'Paralisação aberta há 40 min. Um toque em "Retomada" fecha o período.'],
@@ -16011,7 +16020,49 @@ function svyScenRun(k) {
   if (k === 'hotel') { chegada(200); ev('ini', 140); ev('upd', 20, 'Operação segue normalmente.'); o.cidade = 'PARANAGUÁ'; o.uf = 'PR'; o.fimPrev = t(-2880); o.log = { itens: [{ id: svyId(), cat: 'Hotel', desc: 'Hotel no centro', qtd: 2, unit: 230, st: 'reservado', ate: svyDay(t(-1440)) }, { id: svyId(), cat: 'Carro / locação', desc: 'Locadora · retirada Santos', qtd: 3, unit: 170, st: 'reservado', ate: svyDay(t(-2880)) }] }; go = function () { SVY.cot = 'geral'; navGo({ svy: 'coord' }); }; }
   if (k === 'semequipe') { o.log = { itens: [{ id: svyId(), cat: 'Hotel', desc: '', qtd: 2, unit: null, st: 'reservar' }] }; go = function () { SVY.cot = 'prox'; navGo({ svy: 'coord' }); }; }
   if (k === 'relatorio') { chegada(400); ev('ini', 330); ev('fim', 60); ev('sai', 45); o.st = 'concluida'; o.rel = 'fechar'; o.fimPor = me; o.seen = {}; go = function () { navGo({ svy: 'doc' }); }; }
+  if (k === 'costado') { svyScenCostado(o, me); go = function () { SVY.tab = 'ops'; svyOpen(o.id, 'cmp'); }; }
   SVY.qlast = null; SVY.qx = null; svySave(true); go(); try { bellPaint(); } catch (e) { } toast('Cenário montado: ' + S0[2] + ' (OS ' + o.num + ').', false, 4000);
+}
+/** reproduz o grupo BP TSEA | LS | INDUSTRIAL DIAMOND (12 a 15/12) com os parâmetros reais */
+function svyScenCostado(o, me) {
+  var d0 = svyD0(svyNowMs()), at = function (d, hm) { var p = hm.split(':'); return svyNowFromMs(d0 + d * 864e5 + (+p[0]) * 36e5 + (+p[1]) * 6e4); };
+  o.cliente = 'BP TSEA'; o.navio = 'INDUSTRIAL DIAMOND'; o.local = 'SEPETIBA TECON – ÁREA EP'; o.cidade = 'ITAGUAÍ'; o.uf = 'RJ'; o.grupo = 'BP TSEA | LS | INDUSTRIAL DIAMOND'; o.escopo = 'LOADING SURVEY (COSTADO)'; o.tipo = 'LS'; o.qtd = '02 VOLUMES';
+  o.expimp = 'TSEA / N/A'; o.origdest = 'BRASIL / EUA'; o.terno = 'Terno Único'; o.inicio = at(-3, '08:00'); o.fimPrev = at(1, '18:00'); o.equipe = [me, 'Marcelo Nascimento']; o.request = 'DANILO POSSETTI - WHATSAPP - ' + at(-4, '12:18').slice(0, 10) + ' - 12:18';
+  o.obs = 'Transportadora: Tranziran (supervisor André Teles). Trafos sobre patas e vigas na área EP. Embarcar o 25001 primeiro (alinhado com o Port Captain).';
+  o.vols = [{ id: svyId(), vol: '01/02', tipo: 'Trafo', ident: 'OF 25001-01A', sn: 'A24165', obs: 'REPSOL' }, { id: svyId(), vol: '02/02', tipo: 'Trafo', ident: 'OF 25013-02A', sn: 'A25069', obs: 'CLECO' }];
+  var v1 = o.vols[0], v2 = o.vols[1];
+  o.veic = { motorista: 'Magnaldo Cândido', operador: 'Rafael Fernando', placas: 'LQF4246/EFW6I07/LQF4C47', cavalo: 'SRP7B40', transp: 'Tranziran', vigas: 'A primeira viga ficou sobre o 4º eixo da linha e a segunda sobre o 8º eixo.' };
+  o.mat = [{ id: svyId(), cat: 'lashing', q: '12', mat: 'Corrente', cap: '5.3', un: 'MSL', grp: v1.id }, { id: svyId(), cat: 'lashing', q: '8', mat: 'Esticador', cap: '4.1', un: 'MSL', grp: v1.id }, { id: svyId(), cat: 'lashing', q: '8', mat: 'Manilha', cap: '8.5', un: 'SWL', grp: v1.id }];
+  o.nav = { etb: '13/12', pob: '13/12 às 15:30', berco: '302', atracado: at(-2, '20:59'), seq: '1º A24165 (25001) · 2º A25069 (25013)' };
+  o.sof = []; o.msgs = []; o.st = 'iniciada';
+  var row = function (ev, a, b) { o.sof.push({ id: svyId(), s0: ev, ev: ev, comp: '', a: a, b: b || '', per: !!b || b === null, vol: '', cat: 'ev', en: '' }); };
+  var msg = function (a, text, t, by) { o.msgs.push({ k: 'demo', t: t || 'Registro', text: text, at: a, by: by || 'Marcelo Nascimento' }); };
+  // 12/12 · área EP: chegada, espera da linha de eixo, carregamento do A24165 e falta de manilhas
+  row('Chegada do inspetor ao local', at(-3, '08:18')); msg(at(-3, '08:18'), 'Bom dia a todos!\n\nNos fazemos presentes na área EP, aguardando a chegada da equipe da Tranziran.', 'Chegada'); o.msgs[o.msgs.length - 1].k = 'log:pres';
+  row('Aguardando a chegada da linha de eixo', at(-3, '08:20'), at(-3, '09:50')); msg(at(-3, '09:50'), 'Prezados, a equipe da Tranziran chegou na área de armazenamento.', 'Fim da espera');
+  msg(at(-3, '10:07'), 'Operação iniciada às 10:00.', 'Início'); o.msgs[o.msgs.length - 1].k = 'log:ini'; msg(at(-3, '10:13'), SVY_MSG.veiculo(o), 'Dados do veículo');
+  row('Aguardando material de lashing (manilhas)', at(-3, '11:24'), at(-3, '16:33')); msg(at(-3, '11:24'), 'O lashing ainda não foi iniciado: o material de lashing não contém manilhas, necessárias para fixar as correntes na linha de eixo. A equipe está em contato com a transportadora; aguardando a solução.', 'Ocorrência');
+  msg(at(-3, '15:02'), 'Em contato com o motorista da linha de eixo: devido ao trânsito, a nova previsão de chegada no terminal é por volta das 17:00.', 'Atualização');
+  var v = function (vol, k, d, hm, x) { svyVStep(o, vol, k, at(d, hm), x); o.msgs[o.msgs.length - 1].by = 'Marcelo Nascimento'; };
+  v1.ini = at(-3, '10:00'); v(v1, 'lin', -3, '16:40'); o.msgs[o.msgs.length - 1].text = SVY_MSG.carreg(o, v1).replace(/Término: \d\d:\d\d/, 'Término: 16:40'); v1.ini = '';
+  // navio
+  row('Navio aguarda a pauta de Docas de 13/12 às 15:00', at(-3, '17:07')); msg(at(-3, '17:07'), 'Com relação ao m/v Industrial Diamond: navio aguarda a pauta de Docas de 13/12 às 15:00, ou alguma desistência no canal de acesso.\n\nManteremos informados em caso de mudança.', 'Navio');
+  row('Navio com POB para 13/12 às 15:30', at(-2, '11:02')); msg(at(-2, '11:02'), 'Com relação ao m/v Industrial Diamond: navio com POB para hoje às 15:30. Operação prevista para iniciar às 20:00 com acessórios; transformadores somente na segunda-feira.', 'Navio');
+  row('Navio atracado no berço 302', at(-2, '20:59')); msg(at(-2, '20:59'), 'Boa noite a todos.\n\nSegue navio atracado no berço 302.', 'Navio', 'Rafael Moreira');
+  msg(at(-2, '21:30'), 'Sequência de embarque dos transformadores:\n\n1 - OF25013 - centro do porão / vante\n2 - Siemens - boreste / fwd\n3 - OF25001 - bombordo / vante\n\nApós alinhamento com o Port Captain, o 25001 (A24165) embarca primeiro.', 'Ocorrência', 'Rafael Moreira');
+  // turnos a bordo (SOF dos reports por período)
+  [['Aguardando liberação de acesso', -2, '19:54', -2, '20:25'], ['Preparativos do navio', -2, '20:25', -2, '22:35'], ['Inspeção dos guinchos', -2, '22:35', -1, '02:00'], ['Ceia dos colaboradores do terminal', -1, '02:00', -1, '03:00'], ['Aguardando estivadores', -1, '03:00', -1, '03:45'], ['Preparativos a bordo', -1, '03:45', -1, '04:10'], ['Embarque de carga de terceiros', -1, '04:10', -1, '07:50'],
+   ['Aguardando a chegada do trafo', -1, '08:00', -1, '09:20'], ['Embarque de carga de terceiros', -1, '09:20', -1, '10:43'], ['Preparativos no costado', -1, '10:43', -1, '11:00'], ['Corrigindo o lastro', -1, '11:19', -1, '11:29'], ['Almoço da tripulação', -1, '11:57', -1, '13:00'], ['Movimentação de tampões', -1, '13:00', -1, '14:29'],
+   ['Corrigindo o lastro', -1, '14:50', -1, '15:06'], ['Embarque de carga de terceiros', -1, '15:06', -1, '15:57'], ['Corrigindo o lastro', -1, '16:06', -1, '16:53'], ['Embarque de carga de terceiros', -1, '17:57', -1, '19:14'], ['Movimentação de tampões', -1, '20:00', -1, '22:00'], ['Preparativos a bordo', -1, '22:00', -1, '23:10'], ['Aguardando estivadores', -1, '23:10', -1, '23:45'], ['Embarque de carga de terceiros', -1, '23:45', 0, '01:50'], ['Troca de turno do terminal', 0, '01:50', 0, '08:10']
+  ].forEach(function (x) { row(x[0], at(x[1], x[2]), at(x[3], x[4])); }); row('Terno dispensado para a janta dos colaboradores do terminal', at(-1, '19:14'));
+  // 14/12 · costado: A24165 e depois A25069
+  v(v1, 'cost', -1, '09:25'); v(v1, 'pre', -1, '10:46', { rem: ['Presença de sujidade na superfície do equipamento', 'Danos na pintura, principalmente nos pontos indicados para utilização das correntes de peação'], mano: '0,2' }); v(v1, 'con', -1, '11:19'); v(v1, 'ini', -1, '11:29'); v(v1, 'fim', -1, '11:57', { porao: 'Porão único-LH (vante)' });
+  msg(at(-1, '12:59'), 'Ocorrência: linha de eixo não consegue pescar o volume A25069 na área EP. Com auxílio da Superpesa, foram colocados calços para ampliar o espaço.', 'Ocorrência');
+  v(v2, 'lin', -1, '14:30'); v(v2, 'cost', -1, '14:55'); v(v2, 'pre', -1, '15:57', { rem: ['Presença de sujidade considerável na superfície do equipamento', 'Danos na pintura, principalmente nos pontos indicados para utilização das correntes de peação'], mano: '0,2' }); v(v2, 'con', -1, '16:06'); v(v2, 'ini', -1, '16:53'); v(v2, 'fim', -1, '17:57', { porao: 'Porão#2-LH' });
+  // hoje: embarque de terceiros e solda/lashing a bordo em aberto
+  row('Embarque de carga de terceiros', at(0, '08:10'), null); row('Solda dos olhais e lashing a bordo', at(0, '08:10'), null);
+  msg(at(0, '08:10'), 'O embarque será retomado com carga de terceiros.\n\nO trabalho de solda será retomado em instantes, o lashing ainda não foi iniciado.', 'Atualização');
+  o.sof.sort(function (a, b) { return (dmyMs(a.a) || 0) - (dmyMs(b.a) || 0); }); o.msgs.sort(function (a, b) { return (dmyMs(a.at) || 0) - (dmyMs(b.at) || 0); });
 }
 function svyScenClear() { var L = svyD().os, n = 0; for (var i = L.length - 1; i >= 0; i--) if (L[i].demoScen) { L.splice(i, 1); n++; } svySave(true); renderSvy(); sideSync(); toast(n + ' operação(ões) de cenário removida(s).'); }
 function svyScenPage(root) {
@@ -16078,6 +16129,78 @@ function svyWaAutoLink(L) {
     L.forEach(function (o) { if (o.waGroup || !trim(o.grupo)) return; var g = (r.groups || []).filter(function (x) { return brNorm(x.name) === brNorm(o.grupo); }); if (g.length === 1) { o.waGroup = { id: g[0].id, name: g[0].name, at: svyNow(), by: svyMe() }; svyAudit('operacional', 'Grupo do WhatsApp vinculado: ' + g[0].name, o, 'pelo nome'); n++; } });
     svySave(true); renderSvy(); toast(n ? n + ' OS vinculada(s) pelo nome do grupo.' : 'Nenhum nome igual encontrado. Vincule manualmente.', !n); }).catch(function (e) { busy(false); toast((e && e.message) || 'Erro.', true); });
 }
+
+// ================================================================ VOLUME A VOLUME NO MODO RÁPIDO (padrão dos grupos: costado, pré-inspeção, conexão, embarque, porão)
+var SVY_VSTEPS = {
+  LS: [['lin', 'Carregado na linha de eixo'], ['cost', 'Chegou ao costado'], ['pre', 'Pré-inspeção'], ['con', 'Conectado'], ['ini', 'Embarque iniciado'], ['fim', 'Embarcado'], ['lash', 'Lashing a bordo concluído']],
+  DS: [['pre', 'Pré-inspeção a bordo'], ['con', 'Conectado'], ['ini', 'Descarga iniciada'], ['fim', 'Descarregado'], ['sai', 'Deixou o costado']],
+  LT: [['lin', 'Linha de eixo posicionada'], ['pre', 'Pré-inspeção'], ['ini', 'Carregamento iniciado'], ['fim', 'Carregado'], ['lash', 'Lashing concluído']],
+  CC: [['pre', 'Cargo condition'], ['ini', 'Carregamento iniciado'], ['fim', 'Carregado'], ['lash', 'Lashing concluído']],
+  _: [['pre', 'Pré-inspeção'], ['ini', 'Início'], ['fim', 'Concluído']]
+};
+var SVY_PRE_REM = ['Presença de sujidade na superfície do equipamento', 'Presença de sujidade considerável na superfície do equipamento', 'Danos na pintura, principalmente nos pontos indicados para utilização das correntes de peação', 'Danos na pintura', 'Amassado', 'Pontos de oxidação', 'Embalagem danificada', 'Lona de proteção rasgada', 'Sinais de umidade'];
+var SVY_PORAO = ['Porão único-LH (vante)', 'Porão único-RH (vante)', 'Porão#1', 'Porão#2-LH', 'Porão#2-RH', 'Porão#3', 'Convés (deck)', 'Tween deck'];
+function svyVSteps(o) { return SVY_VSTEPS[o.tipo] || SVY_VSTEPS._; }
+function svyVName(v) { return ((v.tipo || 'Volume') + ' ' + (v.sn || v.ident || v.vol || '')).trim(); }
+/** registra a etapa do volume: SOF + mensagem no padrão do grupo. Devolve o texto. */
+function svyVStep(o, v, k, at, x) {
+  x = x || {}; v.st = v.st || {}; var h = svyHm(at), n = svyVName(v), evs = svyVolEv(o), text = '', row = null, w = svyOpWord(o).toLowerCase();
+  o.sof = o.sof || []; var pt = function (ev, en) { row = { id: svyId(), s0: ev, ev: ev, comp: '', a: at, b: '', per: false, vol: v.id, cat: 'ev', en: en || '' }; o.sof.push(row); };
+  if (k === 'lin') { pt((o.tipo === 'LS' ? 'Carregamento do ' : 'Linha de eixo posicionada para o ') + n + (o.tipo === 'LS' ? ' na linha de eixo' : ''), ''); text = o.tipo === 'LS' ? 'O ' + n + ' foi carregado na linha de eixo às ' + h + '.' : 'A linha de eixo foi posicionada' + (x.obs ? ', ' + x.obs : '') + '.'; }
+  if (k === 'cost') { pt(n + ' chegou ao costado'); text = 'O ' + n + ' chegou ao costado às ' + h + '.'; }
+  if (k === 'pre') { v.dano = (x.rem || []).join('; '); if (x.mano) v.mano = x.mano; pt('Pré-inspeção do ' + n); var rm = (x.rem || []).concat(x.mano ? ['Manômetro indicando pressão em ' + x.mano + ' bar no momento da inspeção'] : []);
+    text = 'Pré inspeção realizada' + (o.tipo === 'LS' && v.st.cost ? ' no costado' : '') + '.\n\nVolume: ' + (v.vol || '') + '\nS/N: ' + (v.sn || v.ident || '') + '\n\nRemarks:\n' + (rm.length ? rm.map(function (s) { return '- ' + s; }).join('\n') : '- Sem avarias aparentes') + '\n\nNão foram observadas avarias estruturais ou vazamentos aparentes no momento da inspeção.'; }
+  if (k === 'con') { pt('Conectando o ' + n); text = 'Favor notar que o ' + n + ' foi conectado.'; }
+  if (k === 'ini') { var def = svyEvDef(evs); row = { id: svyId(), s0: evs, ev: evs.replace('#', svyVName(v)), comp: '', a: at, b: '', per: true, vol: v.id, cat: 'op', en: def ? def[2].replace('#', svyVolLabelEn(v)) : '' }; o.sof.push(row); svyVolSync(o, row);
+    text = 'Favor notar que o ' + w + ' do ' + n + ' foi iniciado às ' + h + '.'; }
+  if (k === 'fim') { var op = (o.sof || []).filter(function (r) { return r.vol === v.id && r.s0 === evs && !r.b; })[0]; if (!op) { op = { id: svyId(), s0: evs, ev: evs.replace('#', svyVName(v)), comp: '', a: at, b: '', per: true, vol: v.id, cat: 'op', en: '' }; o.sof.push(op); }
+    op.b = at; svyVolSync(o, op); v.ok = true; if (x.porao) v.porao = x.porao; v.remPos = x.rem || v.remPos || ''; row = op;
+    text = (v.porao ? v.porao + '\n\n' : '') + 'Volume: ' + (v.vol || '') + '\nS/N: ' + (v.sn || v.ident || '') + '\n\nInício: ' + svyHm(v.ini) + '\nTérmino: ' + h + '\n\nRemarks: ' + (v.remPos || 'Não houve alterações das condições encontradas na pré inspeção.'); }
+  if (k === 'sai') { pt('Linha de eixo deixou o costado com o ' + n); text = 'Favor notar que a linha de eixo deixou o costado às ' + h + '.'; }
+  if (k === 'lash') { pt('Lashing do ' + n + ' concluído'); var L = svyLash(o, v); text = o.tipo === 'LS' ? 'Lashing a bordo do ' + n + ' concluído às ' + h + '.' + (L ? '\n\nLashing aplicado:\n\n' + L : '') : 'Registro do carregamento do ' + n + (o.local ? ' na ' + o.local : '') + ':\n\nInício: ' + svyHm(v.ini) + '\nTérmino: ' + svyHm(v.fim || at) + '\n\nLashing aplicado:\n\n' + (L || '(registre o material na aba Materiais)'); }
+  v.st[k] = at; if (o.st === 'prevista') o.st = 'iniciada';
+  o.msgs = o.msgs || []; o.msgs.push({ k: 'vol:' + k, t: svyVSteps(o).filter(function (s) { return s[0] === k; }).map(function (s) { return s[1]; })[0] + ' · ' + (v.vol || ''), text: text, at: at, by: svyMe(), vol: v.id });
+  svyAudit('operacional', n + ': ' + (svyVSteps(o).filter(function (s) { return s[0] === k; })[0] || [k, k])[1] + ' (' + h + ')', o, text); return text;
+}
+function svyQV(o, v, k, x) { var at = svyNow(), snap = svyQSnap(o); if (svyQDup(o, 'v' + v.id + k)) return; var t = svyVStep(o, v, k, at, x); SVY.qv = null; svySave(); sideSync(); svyQAfter(o, 'vol', t, at, snap, svyVName(v)); }
+/** painel de volumes do modo rápido: cada volume mostra as etapas; um toque registra a etapa */
+function svyQVolPanel(o, E) {
+  var V = o.vols || [], S0 = svyVSteps(o), tot = V.length, done = V.filter(function (v) { return v.fim; }).length;
+  var rows = V.map(function (v) {
+    var st = v.st || {}, nx = S0.filter(function (s) { return !st[s[0]] && !(s[0] === 'ini' && v.ini) && !(s[0] === 'fim' && v.fim); })[0], sel = SVY.qv && SVY.qv.vol === v.id ? SVY.qv.k : null;
+    var pills = el('div', { class: 'svy-vs' }, S0.map(function (s) { var at = st[s[0]] || (s[0] === 'ini' ? v.ini : s[0] === 'fim' ? v.fim : ''), on = nx && nx[0] === s[0];
+      return el('button', { class: 'svy-vs-p' + (at ? ' ok' : '') + (on ? ' nx' : '') + (sel === s[0] ? ' sel' : ''), disabled: !E || !!at, on: { click: function () { if (s[0] === 'pre' || s[0] === 'fim' && /^(LS|DS)$/.test(o.tipo)) { SVY.qv = sel === s[0] ? null : { vol: v.id, k: s[0], rem: [], mano: '' }; renderSvy(); } else svyQV(o, v, s[0]); } } }, el('b', { text: s[1] }), at ? el('span', { text: svyHm(at) }) : null); }));
+    var sub = null;
+    if (sel === 'pre') { var q = SVY.qv, mi = el('input', { class: 'in sm num', placeholder: 'bar', value: q.mano || '', inputmode: 'decimal', style: 'width:80px' }); mi.addEventListener('input', function () { q.mano = trim(mi.value).replace('.', ','); });
+      sub = el('div', { class: 'svy-qx' }, el('div', { class: 'svy-qx-h' }, el('b', { text: 'Remarks da pré-inspeção · ' + svyVName(v) }), el('span', { class: 'sub', text: 'toque nos que se aplicam' })),
+        el('div', { class: 'svy-qx-l' }, SVY_PRE_REM.map(function (t) { var b = el('button', { type: 'button', class: q.rem.indexOf(t) >= 0 ? 'on' : '', text: t, on: { click: function () { var i = q.rem.indexOf(t); if (i >= 0) q.rem.splice(i, 1); else q.rem.push(t); b.classList.toggle('on'); } } }); return b; })),
+        el('div', { class: 'svy-qx-f' }, el('span', { text: 'Manômetro' }), mi, el('span', { class: 'sub', text: 'bar (deixe vazio se não tiver)' }), el('div', { class: 'spacer' }), el('button', { class: 'btn primary', on: { click: function () { svyQV(o, v, 'pre', { rem: q.rem.slice(), mano: q.mano }); } } }, ic('check'), document.createTextNode(' Registrar pré-inspeção')))); }
+    if (sel === 'fim') sub = el('div', { class: 'svy-qx' }, el('div', { class: 'svy-qx-h' }, el('b', { text: (o.tipo === 'DS' ? 'Descarregado' : 'Embarcado') + ' · ' + svyVName(v) + ' · onde ficou?' })),
+      el('div', { class: 'svy-qx-l' }, (o.tipo === 'DS' ? ['Costado', 'Linha de eixo', 'Carreta'] : SVY_PORAO).map(function (t) { return el('button', { type: 'button', text: t, on: { click: function () { svyQV(o, v, 'fim', { porao: t }); } } }); }), el('button', { type: 'button', class: 'alt', text: 'Sem posição', on: { click: function () { svyQV(o, v, 'fim', {}); } } })));
+    return el('div', { class: 'svy-qvr' }, el('div', { class: 'svy-qvr-h' }, el('b', { text: (v.vol || '') + ' · ' + svyVName(v) }), el('span', { class: 'sub', text: [v.ident && v.ident !== v.sn ? v.ident : '', v.obs || '', v.porao || ''].filter(Boolean).join(' · ') }), el('div', { class: 'spacer' }),
+      el('button', { class: 'iconbtn', title: 'fotografar este volume', disabled: !E, on: { click: function () { svyShoot(o, v, '', 'Geral', v.fim ? 'pos' : v.ini ? 'op' : 'cc'); } } }, ic('camera'))), pills, sub);
+  });
+  return el('div', { class: 'panel2 svy-cs svy-qvp' }, el('div', { class: 'panel2-h' }, el('b', { text: 'Volumes' }), el('span', { class: 'sub', text: 'saldo ' + svyVerb(o) + ' ' + pad2(done) + '/' + pad2(tot) + ' · restante ' + pad2(tot - done) }), el('div', { class: 'spacer' }),
+    E || svyIsGestor() ? el('button', { class: 'btn sm', on: { click: function () { svyVolPaste(o); } } }, ic('copy'), document.createTextNode(' Colar lista')) : null), el('div', { class: 'panel2-b' }, rows.length ? rows : el('div', { class: 'empty2', text: 'Cole a lista de volumes (ID, S/N) para registrar volume a volume.' })));
+}
+/** informações do navio (line-up): ETB, POB, berço, previsão de início */
+var SVY_QNAV = ['Atracação segue indefinida', 'Navio aguarda a pauta de Docas de __', 'ETB previsto para __', 'Navio com POB para hoje às __', 'Navio atracado no berço __', 'Operação prevista para iniciar às __', 'Embarque dos volumes previsto para __', 'Sequência de embarque: __'];
+function svyQNav(o, t, val) {
+  var txt = t.replace('__', trim(val)), at = svyNow(), snap = svyQSnap(o), nv = svyHasShip(o) ? 'm/v ' + svyTitle(String(o.navio).replace(/^m\s*\/?\s*v\.?\s+/i, '')) : 'navio'; o.nav = o.nav || {};
+  if (/berço/.test(t)) { o.nav.berco = trim(val); o.nav.atracado = at; } if (/ETB/.test(t)) o.nav.etb = trim(val); if (/POB/.test(t)) o.nav.pob = trim(val); if (/Sequência/.test(t)) o.nav.seq = trim(val);
+  var text = 'Com relação ao ' + nv + ': ' + txt.charAt(0).toLowerCase() + txt.slice(1) + '.' + (/indefinida|pauta/.test(t) ? '\n\nManteremos informados em caso de mudança.' : '');
+  o.sof = o.sof || []; o.sof.push({ id: svyId(), s0: 'Navio', ev: txt, comp: '', a: at, b: '', per: false, vol: '', cat: 'ev', en: '' });
+  o.msgs = o.msgs || []; o.msgs.push({ k: 'nav', t: 'Navio', text: text, at: at, by: svyMe() }); svyAudit('operacional', 'Navio: ' + txt, o, text); svySave(); svyQAfter(o, 'nav', text, at, snap, 'Navio');
+}
+function svyTitle(s) { return String(s || '').toLowerCase().replace(/(^|\s)\S/g, function (c) { return c.toUpperCase(); }); }
+/** dados do veículo / operadores (linha de eixo, carreta) */
+function svyQVeic(o) {
+  var v = o.veic = o.veic || {}, f = function (k, lab, ph) { var i = el('input', { class: 'in', value: v[k] || '', placeholder: ph || '' }); i.addEventListener('input', function () { v[k] = trim(i.value); }); return el('div', { class: 'f' }, el('label', { text: lab }), i); };
+  modal('Dados do veículo / operadores', el('div', { class: 'grid g2' }, f('motorista', 'Motorista'), f('operador', 'Operador de linha'), f('placas', 'Módulos (placas)', 'LQF4246/EFW6I07/LQF4C47'), f('cavalo', 'Cavalo (placa)'), f('transp', 'Transportadora'), f('vigas', 'Observação', 'ex.: 1ª viga sobre o 4º eixo, 2ª sobre o 8º')),
+    [{ t: 'Cancelar' }, { t: 'Registrar e copiar', cls: 'primary', fn: function () { if (!v.motorista && !v.placas) { toast('Informe ao menos o motorista ou as placas.', true); return false; } var at = svyNow(), snap = svyQSnap(o), text = SVY_MSG.veiculo(o); o.msgs = o.msgs || []; o.msgs.push({ k: 'veic', t: 'Dados do veículo', text: text, at: at, by: svyMe() }); svyAudit('operacional', 'Dados do veículo', o, text); svySave(); svyQAfter(o, 'veic', text, at, snap, 'Veículo'); } }]);
+}
+/** report do período (padrão do grupo: blocos de 6 h, acumulado, com saldo) */
+function svyQPer(o) { var text = SVY_MSG.periodo(o), at = svyNow(); SVY.qlast = { os: o.id, k: 'per', text: text, at: at, snap: svyQSnap(o), lab: 'Report do período', noUndo: true }; svyClip(text); renderSvy(); toast('Report do período copiado.' + (svyWaOn(o) ? ' Toque em Enviar ao grupo.' : ''), false, 3500); }
 
 function svyDemo() {
   var d = new Date(), dd = function (k) { var x = new Date(d.getTime() + k * 864e5); return pad2(x.getDate()) + '/' + pad2(x.getMonth() + 1) + '/' + x.getFullYear(); }, t0 = dd(0);
@@ -16162,6 +16285,12 @@ function svyDemo() {
 }
 </script>
 <style>
+.svy-qvr{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}.svy-qvr-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}.svy-qvr-h b{font-size:14.5px}
+.svy-vs{display:flex;flex-wrap:wrap;gap:6px}.svy-vs-p{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 10px;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;min-width:96px}.svy-vs-p b{font-size:12.5px;line-height:1.2}.svy-vs-p span{font-size:11.5px;color:#128c4a;font-weight:700}
+.svy-vs-p.ok{border-color:color-mix(in srgb,#1fa855 40%,var(--line));background:color-mix(in srgb,#1fa855 6%,var(--surface));cursor:default}.svy-vs-p.nx{border:2px solid var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent)}.svy-vs-p.sel{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--surface))}.svy-vs-p:disabled:not(.ok){opacity:.55}
+.svy-qx-l button.on{background:var(--accent);color:#fff;border-color:var(--accent)}.svy-qx-f{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}.svy-qx-f>span:first-child{font-weight:700;font-size:13px}
+.svy-qvp .svy-qx{margin:8px 0 0}
+@media(max-width:900px){.svy-vs-p{flex:1 1 44%;min-width:0}}
 .svy-wa-ok{display:flex;align-items:center;gap:5px;color:#0B6B45;font-size:12.5px;font-weight:700;margin-top:8px}.svy-wa-ok svg{width:14px;height:14px}.svy-wa-auto{margin:0 0 10px;font-size:13px}.svy-tl-wa{color:#1fa855;flex:none;margin-left:auto}.svy-tl-wa svg{width:14px;height:14px}
 .svy-wag{display:flex;flex-direction:column;gap:4px;margin-top:8px;max-height:52vh;overflow:auto}.svy-wag-i{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;text-align:left;font:inherit;color:inherit;cursor:pointer}.svy-wag-i b{flex:1;font-size:14px}.svy-wag-i em{font-style:normal;font-size:11.5px;font-weight:700;color:#128c4a}.svy-wag-i.on{border:2px solid #1fa855}.svy-wag-i svg{color:#1fa855}
 .svy-wa-steps{margin:4px 0 0 18px;padding:0;font-size:13.5px;line-height:1.6}.svy-wa-c{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px;background:#E6F6EE;color:#0B6B45}.svy-wa-c.off{background:var(--surface-2);color:var(--muted)}.svy-wa-c svg{width:13px;height:13px}
